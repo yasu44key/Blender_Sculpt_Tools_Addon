@@ -3,7 +3,7 @@
 スカルプトとモデリングの作業を速くする自作ツール集（Blender Extension）。
 必要なモジュールだけをプリファレンスで ON にして使う。
 
-- 対応: Blender 5.1 / 5.2
+- 対応: Blender 5.1 / 5.2 / 5.3
 - 作者: 安永ヨシキ（X: @YasunagaYoshiki） & Claude Code
 - ライセンス: MIT
 

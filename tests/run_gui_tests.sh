@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# GUI tests (event simulation). Opens a Blender 5.2 window briefly per test.
+# GUI tests (event simulation). Opens a Blender 5.3 window briefly per test.
 # Isolated user folder, like run_tests.sh.   bash tests/run_gui_tests.sh
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"
+B="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
 W="$(cygpath -u "${TEMP:-/tmp}")/sts_gui_$$"; mkdir -p "$W"
 export BLENDER_USER_RESOURCES="$(cygpath -w "$W")"
 "$B" --factory-startup --command extension build --source-dir "$(cygpath -w "$ROOT")" --output-dir "$(cygpath -w "$W")" >/dev/null || exit 1

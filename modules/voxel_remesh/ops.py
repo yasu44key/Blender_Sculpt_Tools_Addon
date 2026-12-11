@@ -45,6 +45,15 @@ def find_voxel_modifier(obj):
     return None
 
 
+def panel_voxel_size(context):
+    """The voxel size the panel shows for the active mesh, or None (no mesh, no field)."""
+    obj = context.active_object
+    if obj is None or obj.type != 'MESH':
+        return None
+    mod = find_voxel_modifier(obj)
+    return mod.voxel_size if mod is not None else obj.data.remesh_voxel_size
+
+
 def assign_face_set(mesh, face_set_id):
     attr = mesh.attributes.get(".sculpt_face_set")
     if attr is None:
@@ -86,7 +95,7 @@ class OBJECT_OT_sts_voxel_join_remesh(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO'}
 
     voxel_size: bpy.props.FloatProperty(
-        name="Voxel Size", default=0.01, min=0.0005, max=1.0, precision=4, step=0.1, unit='LENGTH',
+        name="Voxel Size", default=0.01, min=0.0001, soft_max=1.0, precision=4, step=0.1, unit='LENGTH',
         description="Size of one voxel (smaller = denser and slower)")
     adaptivity: bpy.props.FloatProperty(
         name="Adaptivity", default=0.0, min=0.0, max=1.0,
@@ -143,6 +152,11 @@ class OBJECT_OT_sts_voxel_join_remesh(bpy.types.Operator):
             o.type in CONVERTIBLE for o in context.selected_objects)
 
     def invoke(self, context, _event):
+        # Start from the panel's voxel size, not from the last run's (which does
+        # not count as "set"); a size passed in by a script still wins.
+        size = panel_voxel_size(context)
+        if size is not None and not self.properties.is_property_set("voxel_size"):
+            self.voxel_size = size
         return context.window_manager.invoke_props_dialog(self, width=380)
 
     def draw(self, context):

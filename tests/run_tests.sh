@@ -2,21 +2,21 @@
 # Build the extension, install it into an isolated Blender user folder and run
 # every tests/test_*.py inside Blender (background).
 #
-#   tests/run_tests.sh              # Blender 5.1 and 5.2, all tests
-#   tests/run_tests.sh 5.2          # one version
-#   TESTS=test_bezier_draw.py tests/run_tests.sh 5.2
+#   tests/run_tests.sh              # Blender 5.3, all tests
+#   tests/run_tests.sh 5.3          # one version
+#   TESTS=test_bezier_draw.py tests/run_tests.sh 5.3
 #
 # Your normal Blender preferences are never touched (BLENDER_USER_RESOURCES).
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSIONS="${*:-5.1 5.2}"
+VERSIONS="${*:-5.3}"
 BF="/c/Program Files/Blender Foundation"
 WORK="$(cygpath -u "${TEMP:-/tmp}")/sts_test_$$"
 mkdir -p "$WORK/user_build"
 
 # Every Blender call below runs with an isolated user folder.
 BLENDER_USER_RESOURCES="$(cygpath -w "$WORK/user_build")" \
-"$BF/Blender 5.2/blender.exe" --factory-startup --command extension build \
+"$BF/Blender 5.3/blender.exe" --factory-startup --command extension build \
   --source-dir "$(cygpath -w "$ROOT")" --output-dir "$(cygpath -w "$WORK")" | grep -iE "error|warn" ; ls "$WORK"/*.zip >/dev/null 2>&1 || exit 1
 ZIP="$(ls "$WORK"/*.zip | head -1)"
 

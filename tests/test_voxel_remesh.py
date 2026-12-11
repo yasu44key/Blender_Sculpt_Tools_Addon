@@ -172,6 +172,24 @@ def test_estimate_divisions():
     check("whole selection counts (6m -> 600)", abs(e([a, b], 0.01) - 600) < 1e-6, str(e([a, b], 0.01)))
 
 
+def test_panel_voxel_size():
+    """What the Join & Remesh dialog starts from = the size shown in the panel."""
+    f = ops_mod().panel_voxel_size
+    bpy.ops.mesh.primitive_cube_add()
+    obj = bpy.context.object
+    obj.data.remesh_voxel_size = 0.1
+    check("panel size: the mesh's own value", abs(f(bpy.context) - 0.1) < 1e-6, str(f(bpy.context)))
+    mod = obj.modifiers.new("R", 'REMESH')
+    mod.mode = 'VOXEL'
+    mod.voxel_size = 0.3
+    check("panel size: the preview modifier's value when there is one", abs(f(bpy.context) - 0.3) < 1e-6)
+    bpy.ops.object.empty_add()
+    check("panel size: None without an active mesh", f(bpy.context) is None)
+    P = bpy.ops.object.sts_voxel_join_remesh.get_rna_type().properties["voxel_size"]
+    check("dialog accepts every size the panel can show", P.hard_min <= 0.0001001 and P.hard_max > 1000,
+          f"{P.hard_min} {P.hard_max}")
+
+
 run([
     test_registered,
     test_no_underscore_properties,
@@ -185,4 +203,5 @@ run([
     test_sculpt_dyntopo_manual_resolution_and_modifier_mode,
     test_nothing_convertible,
     test_estimate_divisions,
+    test_panel_voxel_size,
 ])
