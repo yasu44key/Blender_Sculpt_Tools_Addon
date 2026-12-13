@@ -192,6 +192,25 @@ def test_operator_no_face_sets():
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
+def test_face_set_not_remembered():
+    """STS-002: a number used once must not make the next call skip the click."""
+    for op in (bpy.ops.sculpt.sts_face_set_to_mask, bpy.ops.sculpt.sts_face_set_smooth):
+        prop = op.get_rna_type().properties["face_set"]
+        check(f"{op.idname_py()}.face_set is SKIP_SAVE", prop.is_skip_save)
+    grid()
+    bpy.ops.object.mode_set(mode='SCULPT')
+    r = bpy.ops.sculpt.sts_face_set_to_mask(face_set=2)
+    check("first call with face_set=2", r == {'FINISHED'}, str(r))
+    # Background: no 3D view to click in, so a fresh invoke must cancel
+    # instead of re-applying face set 2.
+    r = bpy.ops.sculpt.sts_face_set_to_mask('INVOKE_DEFAULT')
+    check("next invoke does not reuse face_set=2", r == {'CANCELLED'}, str(r))
+    r = bpy.ops.sculpt.sts_face_set_smooth(face_set=2)
+    r = bpy.ops.sculpt.sts_face_set_smooth('INVOKE_DEFAULT')
+    check("smooth: next invoke does not reuse face_set=2", r == {'CANCELLED'}, str(r))
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
 run([
     test_registered,
     test_face_set_ids,
@@ -203,4 +222,5 @@ run([
     test_operator,
     test_operator_no_face_sets,
     test_smooth_face_set,
+    test_face_set_not_remembered,
 ])

@@ -100,8 +100,8 @@ class VIEW3D_PT_sts_mesh_tools(bpy.types.Panel):
             col.prop(mod, "use_rim")
             row = box.row()
             row.enabled = context.mode == 'OBJECT'
-            row.operator("object.modifier_apply", text="Apply Solidify",
-                         modifier=mod.name)
+            row.operator("object.modifier_apply",
+                         text="Apply Solidify").modifier = mod.name
             if context.mode != 'OBJECT':
                 box.label(text="Object mode only", icon='INFO')
         else:

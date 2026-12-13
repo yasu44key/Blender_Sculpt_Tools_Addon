@@ -75,8 +75,10 @@ class VIEW3D_PT_sts_retopo_assistant(bpy.types.Panel):
 
         if context.mode == 'SCULPT':
             row = layout.row(align=True)
-            row.operator("paint.mask_flood_fill", text="Clear Mask", mode='VALUE', value=0.0)
-            row.operator("paint.mask_flood_fill", text="Invert Mask", mode='INVERT')
+            op = row.operator("paint.mask_flood_fill", text="Clear Mask")
+            op.mode = 'VALUE'
+            op.value = 0.0
+            row.operator("paint.mask_flood_fill", text="Invert Mask").mode = 'INVERT'
 
 
 classes = (

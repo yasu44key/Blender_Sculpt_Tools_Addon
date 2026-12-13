@@ -18,6 +18,14 @@
 すべてこの1本にまとめた。まとめ方は [docs/CONSOLIDATION_REPORT.md](docs/CONSOLIDATION_REPORT.md)。
 旧版の単体ファイルは [v1.5.0 のリリース](https://github.com/yasu44key/Blender_Sculpt_Tools_Addon/releases/tag/v1.5.0) と履歴に残っている。
 
+## 動画チュートリアル
+
+YouTube チャンネル [@Hybridmodeling](https://www.youtube.com/@Hybridmodeling) で使い方を順に紹介しています。
+
+1. [Blenderへの導入と初期設定](https://youtu.be/clhjCZmOa4Q)
+2. [ボクセルリメッシュで複数の形を一つに](https://youtu.be/PGiNpsSSkcU)
+3. [ベジェカーブを手描きして髪を作る](https://youtu.be/YQ0KsX-M2Gk)
+
 ## モジュール
 
 - **Bezier Draw**（カーブ / 生成 タブ）— ベジェのフリーハンド描画、スパイラル・半径・ツイスト等の効果、

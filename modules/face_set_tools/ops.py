@@ -105,6 +105,7 @@ class SCULPT_OT_sts_face_set_to_mask(_PickFaceSet, bpy.types.Operator):
     face_set: bpy.props.IntProperty(
         name="Face Set", default=0, min=0,
         description="Face-set number to mask (0 = click one in the 3D view)",
+        options={'SKIP_SAVE'},  # each new call waits for a click again
     )
     mode: bpy.props.EnumProperty(
         name="Mode",
@@ -138,6 +139,7 @@ Its outline (shared with other face sets) stays put"""
     face_set: bpy.props.IntProperty(
         name="Face Set", default=0, min=0,
         description="Face-set number to smooth (0 = click one in the 3D view)",
+        options={'SKIP_SAVE'},  # each new call waits for a click again
     )
     strength: bpy.props.FloatProperty(
         name="Strength", default=0.5, min=0.0, max=1.0, subtype='FACTOR')

@@ -106,6 +106,29 @@ def test_icons():
         check(f"[{name}] icon names exist", not bad, ", ".join(sorted(bad)))
 
 
+def test_operator_keywords():
+    """layout.operator() gets only its own keywords (text, icon, ...): an operator
+    property passed as a keyword raises in Blender 5.3 and stops the panel draw."""
+    import ast
+    allowed = {p.identifier for p in bpy.types.UILayout.bl_rna.functions["operator"].parameters}
+    root = os.path.dirname(os.path.dirname(submodule("modules").__file__))
+    bad = []
+    for dirpath, _dirs, files in os.walk(root):
+        for f in files:
+            if not f.endswith(".py"):
+                continue
+            path = os.path.join(dirpath, f)
+            with open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for n in ast.walk(tree):
+                if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                        and n.func.attr == "operator"):
+                    extra = [k.arg for k in n.keywords if k.arg not in allowed]
+                    if extra:
+                        bad.append(f"{os.path.relpath(path, root)}:{n.lineno} {extra}")
+    check("layout.operator() keywords are all UILayout parameters", not bad, "; ".join(bad))
+
+
 run([
     test_meta,
     test_toggle_each_module,
@@ -113,4 +136,5 @@ run([
     test_panel_tabs,
     test_translation,
     test_icons,
+    test_operator_keywords,
 ])

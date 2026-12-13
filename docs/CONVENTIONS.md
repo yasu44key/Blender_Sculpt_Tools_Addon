@@ -102,6 +102,9 @@
 - GN の Named Attribute は**先頭がピリオドの内部属性（`.sculpt_mask` など）を読めない**（値0。5.1/5.2）。Python からは読めるので、頂点グループなどに写して渡す
 - Decimate モディファイアの頂点グループは「**重みが高い所から先に間引く**」。守りたい所に重み1を付けたら `invert_vertex_group = True`（旧 Retopo Assistant はここが逆）
 - 編集モード中は `obj.data.vertices` が古い（編集の内容は bmesh 側）。メッシュデータを直接書き換えるオペレータは poll でオブジェクトモードに限る
+- `layout.operator()` にオペレーターのプロパティをキーワードで渡さない（`mode=...` など）。**5.3 では TypeError でパネルの描画がそこで止まり**、以降のボタンが消える。
+  戻り値に代入する（`op = row.operator(...)`、`op.mode = ...`）。`test_common` の `test_operator_keywords` で検査
+- 「番号を指定、0 ならクリックで選ぶ」型のプロパティは `options={'SKIP_SAVE'}`。付けないとボタンからの2回目の起動が前回の値を引き継いでクリック待ちに入らない（face_set_tools）
 
 ## 9. 作者表記
 
