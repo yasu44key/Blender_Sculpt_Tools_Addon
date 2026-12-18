@@ -23,7 +23,7 @@ from . import logic
 HELP_LINES = (
     "Click: add point",
     "Drag: add points continuously",
-    "Up / Down: points per row (until the 2nd row starts)",
+    "Up / Down: points per row while drawing",
     "Ctrl + wheel: weight of the next points",
     "Backspace, Ctrl+Z: remove last point",
     "Enter: build the surface",
@@ -45,7 +45,7 @@ class NurbsGridSettings(bpy.types.PropertyGroup):
 
     u_count: bpy.props.IntProperty(
         name="U Count", default=4, min=2, max=100,
-        description="Points per row (Up / Down change it while drawing, until the second row starts)",
+        description="Points per row (Up / Down change it while drawing)",
     )
     use_drag: bpy.props.BoolProperty(
         name="Use Drag", default=True,
@@ -291,18 +291,8 @@ class SURFACE_OT_sts_nurbs_grid_draw(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def _change_u(self, context, step):
-        """Up / Down: points per row, while only the first row has points.
-
-        Allowed until the second row gets its first point (so a full first row
-        can still grow), and never below the points already placed in it. The
-        panel's U Count follows, so the sidebar shows the live value and the
-        next session starts with it.
-        """
-        placed = len(self._points)
-        if placed > self._u:
-            self.report({'WARNING'}, "Points per row are fixed once the second row has started")
-            return
-        new_u = max(2, placed, min(100, self._u + step))
+        """Regroup the existing points in click order, even after wrapping."""
+        new_u = max(2, min(100, self._u + step))
         if new_u == self._u:
             return
         self._u = new_u
@@ -434,7 +424,7 @@ class SURFACE_OT_sts_nurbs_grid_draw(bpy.types.Operator):
         blf.position(font_id, 20, 48, 0)
         blf.size(font_id, 14)
         blf.color(font_id, 0.8, 0.8, 0.8, 0.8)
-        blf.draw(font_id, "Up/Down: U (until row 2) | Ctrl+wheel: weight | "
+        blf.draw(font_id, "Up/Down: U | Ctrl+wheel: weight | "
                           "Ctrl Vtx, Alt Face, Shift Grid")
         blf.position(font_id, 20, 30, 0)
         blf.draw(font_id, "Backspace / Ctrl+Z: remove last | Enter: build | Esc, right-click: cancel")

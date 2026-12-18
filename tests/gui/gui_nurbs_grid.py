@@ -161,17 +161,26 @@ def s_u_count_and_weight():
     ev('WHEELUPMOUSE', 'PRESS', x, y, ctrl=True)
     ev('WHEELUPMOUSE', 'PRESS', x, y, ctrl=True)   # weight 1.0 -> 1.2
     ev('MOUSEMOVE', 'NOTHING', x + 1, y)
-    for co in row(-1.0):
-        click(co)
-    key('UP_ARROW')            # 4 -> 5: the first row is full but row 2 has not started
-    key('DOWN_ARROW')          # 5 -> 4
-    key('DOWN_ARROW')          # ignored: 4 points are already in the first row
-    second = row(1.0)
-    click(second[0])
-    key('UP_ARROW')            # ignored: the second row has started
-    key('DOWN_ARROW')          # ignored
-    for co in second[1:]:
-        click(co)
+    for x, y, z in row(-1.0, n=6):
+        click((x * 0.5, y, z))
+    key('UP_ARROW')  # 4 + 2 -> 5 + 1
+
+
+def s_u_after_wrap():
+    check("Up after wrapping: U = 5", bpy.context.scene.sts_nurbs_grid.u_count == 5)
+    key('DOWN_ARROW')
+
+
+def s_u_restore():
+    check("Down after wrapping: U = 4", bpy.context.scene.sts_nurbs_grid.u_count == 4)
+    key('UP_ARROW')
+    key('UP_ARROW')
+
+
+def s_u_second():
+    check("Two increments after wrapping: U = 6", bpy.context.scene.sts_nurbs_grid.u_count == 6)
+    for x, y, z in row(1.0, n=6):
+        click((x * 0.5, y, z))
 
 
 def s_u_finish():
@@ -181,10 +190,8 @@ def s_u_finish():
 def s_u_check():
     ss = surfaces()
     ok = len(ss) == state["count"] + 1
-    check("the panel's U Count follows Up / Down (4)",
-          bpy.context.scene.sts_nurbs_grid.u_count == 4, str(bpy.context.scene.sts_nurbs_grid.u_count))
-    check("U changed until the second row started, fixed after it (4 x 2)",
-          ok and ss[-1].data.splines[0].point_count_u == 4 and ss[-1].data.splines[0].point_count_v == 2,
+    check("Regrouped points build a 6 x 2 surface",
+          ok and ss[-1].data.splines[0].point_count_u == 6 and ss[-1].data.splines[0].point_count_v == 2,
           f"{len(ss)} {[(s.data.splines[0].point_count_u, s.data.splines[0].point_count_v) for s in ss]}")
     if ok:
         ws = {round(p.co[3], 3) for p in ss[-1].data.splines[0].points}
@@ -255,7 +262,7 @@ def s_cancel_check():
 
 STEPS = [s_setup, s_draw_two_rows, s_finish_two_rows, s_check_two_rows,
          s_sidebar_click_ignored, s_sidebar_finish, s_sidebar_check,
-         s_u_count_and_weight, s_u_finish, s_u_check,
+         s_u_count_and_weight, s_u_after_wrap, s_u_restore, s_u_second, s_u_finish, s_u_check,
          s_grid_snap, s_grid_finish, s_grid_check,
          s_vertex_snap, s_vertex_finish, s_vertex_check,
          s_cancel, s_cancel_check]
