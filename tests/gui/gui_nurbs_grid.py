@@ -163,8 +163,14 @@ def s_u_count_and_weight():
     ev('MOUSEMOVE', 'NOTHING', x + 1, y)
     for co in row(-1.0):
         click(co)
-    key('UP_ARROW')            # ignored: the first row is complete
-    for co in row(1.0):
+    key('UP_ARROW')            # 4 -> 5: the first row is full but row 2 has not started
+    key('DOWN_ARROW')          # 5 -> 4
+    key('DOWN_ARROW')          # ignored: 4 points are already in the first row
+    second = row(1.0)
+    click(second[0])
+    key('UP_ARROW')            # ignored: the second row has started
+    key('DOWN_ARROW')          # ignored
+    for co in second[1:]:
         click(co)
 
 
@@ -175,7 +181,9 @@ def s_u_finish():
 def s_u_check():
     ss = surfaces()
     ok = len(ss) == state["count"] + 1
-    check("U changed before the first row, fixed after it (4 x 2)",
+    check("the panel's U Count follows Up / Down (4)",
+          bpy.context.scene.sts_nurbs_grid.u_count == 4, str(bpy.context.scene.sts_nurbs_grid.u_count))
+    check("U changed until the second row started, fixed after it (4 x 2)",
           ok and ss[-1].data.splines[0].point_count_u == 4 and ss[-1].data.splines[0].point_count_v == 2,
           f"{len(ss)} {[(s.data.splines[0].point_count_u, s.data.splines[0].point_count_v) for s in ss]}")
     if ok:
