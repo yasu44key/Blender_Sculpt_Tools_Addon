@@ -212,7 +212,30 @@ def test_wrap_refusals():
     obj_mode()
 
 
+def test_fit_and_drape():
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, depth=4)
+    target = bpy.context.object
+    bpy.context.scene.sts_point_smooth.wrap_target = target
+    errors = []
+    for op in (bpy.ops.object.sts_point_fit, bpy.ops.object.sts_point_drape):
+        o = mesh_grid(9, size=2)
+        for v in o.data.vertices:
+            x, y, _ = v.co
+            v.co = (x, -1, y * 0.5)
+        def lengths():
+            vs = o.data.vertices
+            return [(vs[e.vertices[0]].co - vs[e.vertices[1]].co).length for e in o.data.edges]
+        before = lengths()
+        edit_all(o)
+        check("projection finished", op() == {'FINISHED'})
+        obj_mode()
+        check("on cylinder", all(0.998 < v.co.xy.length < 1.001 for v in o.data.vertices))
+        errors.append(sum(abs(a / b - 1) for a, b in zip(lengths(), before)) / len(before))
+    check("drape reduces relative edge error", errors[1] < errors[0] * 0.2, str(errors))
+
+
 run([
+    test_fit_and_drape,
     test_registered,
     test_inflate_mesh,
     test_inflate_curve,

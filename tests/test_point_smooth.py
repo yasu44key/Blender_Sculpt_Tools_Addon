@@ -194,12 +194,14 @@ def test_plane_is_never_lined_up():
 
 def test_mesh_fix_boundary_off_and_strength():
     verts, faces = bumpy_grid()
+    verts[2].x += 0.15
     o = mesh_obj(verts, faces=faces)
     edit(o)
     smooth(fix_boundary=False, iterations=3)
     obj_mode()
-    check("fix_boundary off: the border moves too",
-          any((o.data.vertices[i].co - verts[i]).length > 1e-4 for i in (0, 4, 20, 24)))
+    check("border spacing improves", abs(o.data.vertices[2].co.x - 1.0) < 0.15 - 1e-4)
+    check("fix_boundary off: preserve corners",
+          all((o.data.vertices[i].co - verts[i]).length < 1e-6 for i in (0, 4, 20, 24)))
     bpy.ops.wm.read_homefile(use_empty=True)
     o = mesh_obj(verts, faces=faces)
     edit(o)

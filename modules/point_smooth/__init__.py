@@ -27,6 +27,12 @@ JA = {
     "Inflate Points": "点を膨らませ",
     "Wrap": "ラップ",
     "Wrap Points": "点をラップ",
+    "Fit Selected Points to Surface": "選択点を面にフィット",
+    "Move only selected points, including endpoints, to the nearest surface of the wrap target": "端点を含む選択点だけを、ラップ対象の面上の最も近い位置へ移動します",
+    "Wrap Target has no faces": "ラップ対象に面がありません",
+    "Wrap Keeping Edge Lengths": "辺の長さを保って巻きつける",
+    "Fit connected selected vertices to the surface while preserving original edge lengths as closely as possible": "選択した頂点同士を結ぶ辺の元の長さをできるだけ保ちながら、ラップ対象の面に沿わせます",
+    "Select connected vertices": "辺でつながった頂点を選択してください",
     "Wrap Target": "ラップ対象",
     # "Strength", "Iterations", "Amount" and "Offset" are left to Blender's own dictionary.
 }

@@ -129,6 +129,34 @@ def _walk_loop(comp, adj):
     return loop
 
 
+def _slide(pos, neighbours, strength, normal=None):
+    """Balance edge lengths along the local contour, keeping sharp turns."""
+    if len(neighbours) != 2:
+        return pos
+    a, b = neighbours
+    if (a - pos).normalized().dot((b - pos).normalized()) >= -0.5:
+        return pos
+    axis = (b - a).normalized()
+    if normal is not None:
+        n = normal.normalized()
+        axis -= n * axis.dot(n)
+    # Damping prevents alternating long/short edges swapping every pass.
+    return pos + axis * (((a + b) * 0.5 - pos).dot(axis) * strength * 0.5)
+
+
+def _outline(comp, comp_set, adj):
+    faces = {f for v in comp for f in v.link_faces
+             if all(p in comp_set for p in f.verts)}
+    rim = {}
+    for v in comp:
+        neighbours = [e.other_vert(v) for e in v.link_edges
+                      if e.other_vert(v) in comp_set
+                      and sum(f in faces for f in e.link_faces) != 2]
+        if neighbours or len(adj[v]) != len(v.link_edges):
+            rim[v] = neighbours
+    return rim
+
+
 def _laplacian(bm, comp, adj, op):
     """2D piece: Laplacian relax. fix_boundary keeps the outer vertices
     (touching unselected ones or on the mesh border); tangent_smooth moves
@@ -137,6 +165,7 @@ def _laplacian(bm, comp, adj, op):
     anchors = {v: [e.other_vert(v) for e in v.link_edges if e.other_vert(v) not in comp_set]
                for v in comp}
     fixed = {v for v in comp if anchors[v] or v.is_boundary} if op.fix_boundary else set()
+    rim = {} if op.fix_boundary else _outline(comp, comp_set, adj)
     for _ in range(op.iterations):
         if op.tangent_smooth:
             bm.normal_update()
@@ -147,6 +176,10 @@ def _laplacian(bm, comp, adj, op):
             pos = snap[v]
             if v in fixed:
                 new_pos[v] = pos
+                continue
+            if v in rim:
+                new_pos[v] = _slide(pos, [snap[n] for n in rim[v]], op.strength,
+                                    normals[v] if op.tangent_smooth else None)
                 continue
             nbrs = [snap[n] for n in adj[v]] + [n.co.copy() for n in anchors[v]]
             if not nbrs:
@@ -162,6 +195,16 @@ def _laplacian(bm, comp, adj, op):
                 new_pos[v] = pos + delta * op.strength
             else:
                 new_pos[v] = pos.lerp(avg, op.strength)
+        if not op.fix_boundary and not rim and not op.tangent_smooth:
+            # Closed shells have no outline to maintain their size.
+            c0 = sum(snap.values(), Vector()) / len(comp)
+            c1 = sum(new_pos.values(), Vector()) / len(comp)
+            r0 = sum((p - c0).length for p in snap.values())
+            r1 = sum((p - c1).length for p in new_pos.values())
+            if r1 > 1e-9:
+                new_pos = {v: c0 + (p - c1) * (r0 / r1) for v, p in new_pos.items()}
+            else:
+                new_pos = snap
         for v, p in new_pos.items():
             v.co = p
 
@@ -309,6 +352,15 @@ def _surface_straighten(pts, nu, comp, op):
 
 def _surface_laplacian(pts, nu, nv, comp, op):
     comp_set = set(comp)
+    rim = {}
+    if not op.fix_boundary:
+        for u, v in comp:
+            horizontal = (u-1, v), (u+1, v)
+            vertical = (u, v-1), (u, v+1)
+            if not comp_set.issuperset(horizontal + vertical):
+                rim[u, v] = [p for p in horizontal + vertical if p in comp_set
+                             and ((p[0] == u and not comp_set.issuperset(horizontal))
+                                  or (p[1] == v and not comp_set.issuperset(vertical)))]
     fixed = set()
     if op.fix_boundary:
         for (u, v) in comp:
@@ -324,6 +376,9 @@ def _surface_laplacian(pts, nu, nv, comp, op):
             pos = snap[(u, v)]
             if (u, v) in fixed:
                 new_pos[(u, v)] = pos
+                continue
+            if (u, v) in rim:
+                new_pos[u, v] = _slide(pos, [snap[p] for p in rim[u, v]], op.strength)
                 continue
             nbrs = []
             for du, dv in ((-1, 0), (1, 0), (0, -1), (0, 1)):

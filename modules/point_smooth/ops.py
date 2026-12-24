@@ -154,7 +154,60 @@ class OBJECT_OT_sts_point_wrap(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class _FitBase:
+    wrap_steps = 0
+
+    def execute(self, context):
+        target = context.scene.sts_point_smooth.wrap_target
+        if not target or target.type != 'MESH':
+            self.report({'WARNING'}, "Set a Wrap Target (a mesh object) first")
+            return {'CANCELLED'}
+        if target.mode == 'EDIT':
+            self.report({'WARNING'}, "The Wrap Target cannot be the object being edited")
+            return {'CANCELLED'}
+        context.view_layer.update()
+        try:
+            count = inflate_wrap.fit_selected(context, target, context.objects_in_mode_unique_data, self.wrap_steps)
+        except ValueError as error:
+            self.report({'WARNING'}, str(error))
+            return {'CANCELLED'}
+        if not count:
+            self.report({'WARNING'}, "Select connected vertices" if self.wrap_steps else "Select the points to wrap")
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+class OBJECT_OT_sts_point_fit(_FitBase, bpy.types.Operator):
+    bl_idname = "object.sts_point_fit"
+    bl_label = "Fit Selected Points to Surface"
+    bl_description = "Move only selected points, including endpoints, to the nearest surface of the wrap target"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode in {'EDIT_MESH', 'EDIT_SURFACE'}
+
+
+class OBJECT_OT_sts_point_drape(_FitBase, bpy.types.Operator):
+    bl_idname = "object.sts_point_drape"
+    bl_label = "Wrap Keeping Edge Lengths"
+    bl_description = "Fit connected selected vertices to the surface while preserving original edge lengths as closely as possible"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    iterations: bpy.props.IntProperty(name="Iterations", default=60, min=1, max=500)
+
+    @property
+    def wrap_steps(self):
+        return self.iterations
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == 'EDIT_MESH'
+
+
 classes = (
+    OBJECT_OT_sts_point_drape,
+    OBJECT_OT_sts_point_fit,
     PointSmoothSettings,
     OBJECT_OT_sts_point_smooth,
     OBJECT_OT_sts_point_inflate,

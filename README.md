@@ -9,7 +9,7 @@
 
 ## インストール
 
-1. [Releases](https://github.com/yasu44key/Blender_Sculpt_Tools_Addon/releases) から `sculpt_tools_suite-<版>.zip` をダウンロード
+1. [Releases](https://github.com/yasu44key/Blender_Sculpt_Tools_Addon/releases) から `Sculpt_Tools_Suite_2.5.5.zip` をダウンロード
    （「Code > Download ZIP」はソース一式なのでそのままは入らない。自分で作るなら `blender --command extension build`）
 2. Blender の 編集 > プリファレンス > アドオン > 右上の ▼ > 「ディスクからインストール」で zip を選ぶ
 3. 「Sculpt Tools Suite」を展開し、使うモジュールにチェック
@@ -56,6 +56,14 @@ YouTube チャンネル [@Hybridmodeling](https://www.youtube.com/@Hybridmodelin
 - **Tessellation**（モデル タブ）— 正確な寸法のタイル（正方形・レンガ・三角・六角・八角＋正方形・ボロノイ）を面をまたいで連続に敷く／ジオメトリノードの生きたセル模様（後から密度・ゆらぎ・すき間・厚み・格子を変更）／スキン格子
 
 移植中の残りのツールは [docs/MIGRATION.md](docs/MIGRATION.md)、作りの決まりは [docs/CONVENTIONS.md](docs/CONVENTIONS.md)。
+
+## ポイントスムースの使い方
+
+編集モードで「モデル → ポイントスムース → ラップ」を開き、ラップ対象にメッシュを指定します。
+
+- **選択点を面にフィット** — 端の1点から使えます。メッシュの頂点やNURBSサーフェスの制御点をそれぞれ最も近い面上の位置へ移動します。近接する別の面への吸着に注意してください。
+- **辺の長さを保って巻きつける** — メッシュで辺につながった頂点を選びます。選択点同士を結ぶ辺の実行前の長さを目標に、位置補正と面への吸着を繰り返します。F9で反復回数を調整できます。曲面によっては長さに誤差が残ります。
+- 面状の選択で**ポイントスムース**を実行し、F9で「境界を固定」をオフにすると、鋭い角を保ちつつ外周に沿って点の間隔を整えます。曲面の膨らみを保ちたい場合は「接線方向にスムーズ」もオンにしてください。
 
 ## NURBSグリッドの使い方
 

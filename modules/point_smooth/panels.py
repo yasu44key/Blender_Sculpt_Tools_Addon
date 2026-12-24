@@ -29,6 +29,9 @@ class VIEW3D_PT_sts_point_smooth(bpy.types.Panel):
         box.label(text="Wrap", icon='MOD_SHRINKWRAP')
         box.prop(context.scene.sts_point_smooth, "wrap_target")
         box.operator("object.sts_point_wrap", icon='MOD_SHRINKWRAP')
+        box.operator("object.sts_point_fit", icon='SNAP_FACE')
+        if context.mode == 'EDIT_MESH':
+            box.operator("object.sts_point_drape", icon='MOD_SHRINKWRAP')
 
 
 def menu_mesh(self, _context):
