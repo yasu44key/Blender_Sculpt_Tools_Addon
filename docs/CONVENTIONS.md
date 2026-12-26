@@ -64,13 +64,13 @@
 
 ## 6. 対応バージョン
 
-- `blender_version_min = "5.1.0"`。5.1 と 5.2 でテストする（このマシンで動くのはこの2つ）
+- `blender_version_min = "5.1.0"`。テストは 5.3（2026-12 からこのマシンにあるのは 5.3 だけ。5.1 / 5.2 は未確認）
 - Extension 形式（`blender_manifest.toml`）。モジュール内の import は相対 import のみ
 
 ## 7. テスト
 
 - `tests/test_<module>.py` を作る。`_testlib.check()` で項目を積み、`run([...])` に関数を渡す
-- 実行: `bash tests/run_tests.sh`（5.1 と 5.2）／`bash tests/run_tests.sh 5.2`／`TESTS=test_x.py bash tests/run_tests.sh`
+- 実行: `bash tests/run_tests.sh`（5.3、1本ずつ）／`TESTS=test_x.py bash tests/run_tests.sh`
   - zip にビルド → 隔離したユーザーフォルダへインストール → バックグラウンド実行
   - **普段の Blender 設定は使わない**（`BLENDER_USER_RESOURCES` で隔離。Blender を呼ぶ全行で）
 - 最低限入れる項目: モジュール ON/OFF、タブ定数、JA 衝突、各オペレータの正常系、
@@ -105,6 +105,16 @@
 - `layout.operator()` にオペレーターのプロパティをキーワードで渡さない（`mode=...` など）。**5.3 では TypeError でパネルの描画がそこで止まり**、以降のボタンが消える。
   戻り値に代入する（`op = row.operator(...)`、`op.mode = ...`）。`test_common` の `test_operator_keywords` で検査
 - 「番号を指定、0 ならクリックで選ぶ」型のプロパティは `options={'SKIP_SAVE'}`。付けないとボタンからの2回目の起動が前回の値を引き継いでクリック待ちに入らない（face_set_tools）
+
+- `bezier_points[i].co = ...` は1点ごとにスプライン全体のハンドルを計算し直す（点数の2乗で遅い）。まとめて書くときは `core/curve_utils.py` の `set_bezier_points`
+- 太さ・押し出し・ミラーのあるカーブの評価済みメッシュは中心線ではなく表面。中心線は `modules/bezier_draw/guide.py` の `center_lines`
+- レンダーで隠したオブジェクトは、レンダー中は評価されない（`evaluated_geometry()` が TypeError、アニメーションも止まる）。使う側からの依存（影響度0のコンストレイント等）を作る
+- 保存されるプロパティの既定値や enum を変えると、古いファイルの形が変わる。enum は番号を固定し、`version` を見て読み込み時に直す（`strand.upgrade`）
+- **スカルプトのストロークの直後に、メッシュを書き換えるオペレータを実行して Ctrl+Z すると、ストロークまで消える**（5.3 で確認。ストロークは履歴の種類が別）。
+  `invoke()` で `bpy.ops.ed.undo_push()` してから `execute()` を呼ぶ（face_set_tools の hard_edge）。`execute()` に書くと F9 の調整のたびに履歴が増える
+- GUI テストで `ed.undo_redo`（F9 と同じ処理）をスクリプトから直接呼ぶと履歴が積まれず、本物と違う結果になる。キーに割り当てて `event_simulate` で押す
+- **F9 の入力値を execute() で書き換えない**（下限で止めた値など）。ドラッグがその値から始まり、下限より先へ動かせなくなる。
+  実際に使った値は別のプロパティに入れて表示する
 
 ## 9. 作者表記
 

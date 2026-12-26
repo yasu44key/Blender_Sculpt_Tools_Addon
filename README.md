@@ -9,7 +9,7 @@
 
 ## インストール
 
-1. [Releases](https://github.com/yasu44key/Blender_Sculpt_Tools_Addon/releases) から `Sculpt_Tools_Suite_2.5.7.zip` をダウンロード
+1. [Releases](https://github.com/yasu44key/Blender_Sculpt_Tools_Addon/releases) から `Sculpt_Tools_Suite_2.6.0.zip` をダウンロード
    （「Code > Download ZIP」はソース一式なのでそのままは入らない。自分で作るなら `blender --command extension build`）
 2. Blender の 編集 > プリファレンス > アドオン > 右上の ▼ > 「ディスクからインストール」で zip を選ぶ
 3. 「Sculpt Tools Suite」を展開し、使うモジュールにチェック
@@ -34,7 +34,7 @@ YouTube チャンネル [@Hybridmodeling](https://www.youtube.com/@Hybridmodelin
 - **Language Switch**（ユーティリティ タブ）— UI 言語を日本語⇔英語に切り替え、翻訳項目のオン/オフ
 - **Edge Creation**（モデル タブ）— クリックで表面に吸着する頂点と辺を置く（リトポ用・既存メッシュへの追加可）
 - **Voxel Remesh**（スカルプト タブ）— 選択を1つに統合してボクセルリメッシュ。元は残し、元オブジェクトごとに面セット
-- **Face Set Tools**（スカルプト タブ）— クリックした面セットをマスクに（置き換え/足す/引く・反転）。既存マスクと非表示状態を壊さない
+- **Face Set Tools**（スカルプト タブ）— クリックした面セットをマスクに（置き換え/足す/引く・反転）。既存マスクと非表示状態を壊さない。面セットを続けてクリックしてクリア。塗った面セットを平らにし、境目と角をエッジ・面取り・丸めに整える（3面・4面以上の角も可）。高さを指定して、ふくらんだ・へこんだ球面にもできる（境目の面取り・丸めも可）。対象は最後に塗った面か、スポイトで選んだ面。塗りの外周のギザギザもなめらかに整える
 - **Mesh Tools**（モデル タブ）— 1クリックのソリッド化（値の直接編集・適用）と、三角⇔四角変換の標準ボタン
 - **Metaball Brush**（スカルプト タブ）— ドラッグでメタボールを置く。表面／3D カーソル／平面、筆圧、3D カーソル中心のミラー
 - **Object Brush**（スカルプト タブ）— ドラッグで物のコピーを表面に置く。コレクションからランダム、法線・ストロークに沿わせる、XY グリッド、ブラシ内 Undo。置いた物や選択した物の中心をカーブでつなぎ（太さを付ければ数珠）、カーブ⇄物の追従を切り替えられる

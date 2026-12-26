@@ -12,6 +12,10 @@ from mathutils import Vector
 
 FACE_SET = ".sculpt_face_set"
 MASK = ".sculpt_mask"
+# Custom properties of the mesh
+DONE, LAST = "sts_flattened", "sts_flattened_last"
+MAIN, BULGES = "sts_flattened_new", "sts_flattened_bulges"
+UNPAINTED = 1  # the number Blender gives faces that were never painted
 
 
 def face_set_ids(mesh):
@@ -20,6 +24,63 @@ def face_set_ids(mesh):
     if attr is None:
         return []
     return sorted({d.value for d in attr.data})
+
+
+def flattened(mesh):
+    """What earlier runs did on this mesh, as options for hard_edge.harden().
+
+    done: all face sets so far. again: those of the last run, main: those of
+    them that were new then. bulges: {number: bulge}, only curved ones.
+    """
+    return {"done": list(mesh.get(DONE, ())), "again": list(mesh.get(LAST, ())),
+            "main": list(mesh.get(MAIN, ())),
+            "bulges": {int(k): v for k, v in mesh.get(BULGES, {}).items()}}
+
+
+def remember_flattened(mesh, info):
+    old, present = flattened(mesh), set(face_set_ids(mesh))
+    bulges = {n: r for n, r in {**old["bulges"], **info["bulges"]}.items() if n in present and r}
+    _store(mesh, DONE, sorted((set(old["done"]) | set(info["numbers"])) & present))
+    _store(mesh, LAST, info["numbers"])
+    _store(mesh, MAIN, info["main"])
+    _store(mesh, BULGES, {str(n): float(r) for n, r in bulges.items()})
+
+
+def _store(mesh, key, value):
+    if value:
+        mesh[key] = value
+    elif key in mesh:
+        del mesh[key]
+
+
+def next_bulge(mesh, picked=()):
+    """Bulge to start with: that of the picked face sets, else that of the
+    last run if nothing new was painted."""
+    old = flattened(mesh)
+    if picked:
+        return max((old["bulges"].get(n, 0.0) for n in picked), key=abs)
+    if set(face_set_ids(mesh)) - set(old["done"]) - {0, UNPAINTED}:
+        return 0.0
+    return max((old["bulges"].get(n, 0.0) for n in old["main"]), key=abs, default=0.0)
+
+
+def clear_face_set(mesh, ids):
+    """Turn the given face sets back into unpainted faces; return the face count."""
+    attr = mesh.attributes.get(FACE_SET)
+    if attr is None:
+        return 0
+    wanted = set(ids)
+    values = [0] * len(attr.data)
+    attr.data.foreach_get("value", values)
+    count = sum(v in wanted for v in values)
+    attr.data.foreach_set("value", [UNPAINTED if v in wanted else v for v in values])
+    mesh.update()
+    # The brush may give these numbers to new strokes
+    old = flattened(mesh)
+    for key, name in ((DONE, "done"), (LAST, "again"), (MAIN, "main")):
+        _store(mesh, key, [n for n in old[name] if n not in wanted])
+    _store(mesh, BULGES, {str(n): r for n, r in old["bulges"].items() if n not in wanted})
+    return count
 
 
 def face_set_under_ray(obj, origin, direction):

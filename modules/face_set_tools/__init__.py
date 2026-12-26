@@ -6,11 +6,11 @@ Replaces: CFS2.py, FaceToMaskTest43.py, FaceSetDeformer_fixed.py
 
 import bpy
 
-from . import ops, panels
+from . import ops, panels, picking
 
 META = {
     "label": "Face Set Tools",
-    "description": "Click a face set in Sculpt Mode to mask it",
+    "description": "Mask, smooth or flatten face sets, with clean edges between them",
     "tabs": ("Sculpt",),
 }
 
@@ -25,6 +25,36 @@ JA = {
     "Smooth / Inflate: drag in the viewport": "スムーズ / インフレート: ビューポートでドラッグ",
     "Smooth Face Set": "面セットをスムーズ",
     "Keep Outline": "輪郭を保つ",
+    "Clear Face Set": "面セットをクリア",
+    "No face set painted here": "ここには面セットが塗られていません",
+    "Click face sets to clear them": "消したい面セットを順にクリック",
+    "Esc / Enter / right-click: finish": "Esc・Enter・右クリック: 終了",
+    "Pick Face Sets": "塗った面を選ぶ",
+    "Picked face sets: %d": "選んだ面: %d",
+    "Click face sets to pick them, again to leave them out": "使う面をクリック（もう一度で外す）",
+    "Enter or an edge button: flatten them": "Enter か「エッジ・面取り・丸め」ボタン: 実行",
+    "Flattened face sets: %d": "平らにした面セット: %d",
+    "Last Painted": "最後に塗った面の数",
+    "Flatten Face Sets": "面セットを平らに",
+    "Sharp Edge": "エッジ",
+    "Flat Bevel": "面取り",
+    "Round Bevel": "丸め",
+    "Bevel Size": "面取りの幅",
+    "At this height the areas run into each other without an edge": "この高さでは面どうしがなめらかにつながり、エッジができません。高さを変えてください",
+    "Largest possible: %s": "ここで作れる最大: %s",
+    "Bulge Height": "ふくらみの高さ",
+    "Smooth Outline": "外周をなめらかに",
+    "Blend Around": "周囲のなじみ",
+    "The painted area is empty": "塗った範囲の面積がありません",
+    "A painted area wraps around too far to be flattened": "塗った範囲が回り込みすぎていて、平らにできません",
+    "The painted areas wrap around too far: paint fewer at a time": "塗った範囲が回り込みすぎています。一度に使う面を減らしてください",
+    "The finished areas do not meet near the painted borders": "仕上げた面どうしが、塗った境目の近くで交わりません",
+    "Ridges and valleys meet here: only Sharp Edge can be used": "山と谷が混ざっているため、ここでは「エッジ」だけ使えます",
+    "Paint the areas to flatten with face sets first": "先に、平らにする所を面セットで塗ってください",
+    "The two areas are nearly parallel: no edge to form between them": "隣り合う2面がほぼ平行で、エッジを作れません",
+    "Does not work on a mesh with shape keys": "シェイプキーのあるメッシュには使えません",
+    "Apply the Multiresolution modifier first": "先にマルチレゾモディファイアーを適用してください",
+    "Turn off Dyntopo first": "先に Dyntopo をオフにしてください",
 }
 
 classes = ops.classes + panels.classes
@@ -37,6 +67,7 @@ def register():
 
 
 def unregister():
+    picking.stop()
     del bpy.types.Scene.sts_face_set_tools
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

@@ -1,8 +1,10 @@
 """Sculpt tab panel for Face Set Tools."""
 
 import bpy
+from bpy.app.translations import pgettext_iface as iface
 
 from ...core import tabs
+from . import picking
 
 
 class VIEW3D_PT_sts_face_set_tools(bpy.types.Panel):
@@ -40,6 +42,21 @@ class VIEW3D_PT_sts_face_set_tools(bpy.types.Panel):
         row.scale_y = 1.3
         op = row.operator("sculpt.sts_face_set_smooth", text="Smooth Face Set", icon='MOD_SMOOTH')
         op.face_set = 0
+
+        row = layout.row()
+        row.scale_y = 1.3
+        op = row.operator("sculpt.sts_face_set_clear", text="Clear Face Set", icon='X')
+        op.face_set = 0
+
+        box = layout.box()
+        box.label(text="Flatten Face Sets", icon='MOD_BEVEL')
+        on = picking.active()
+        text = iface("Picked face sets: %d") % len(picking.picked(context.active_object)) if on else iface("Pick Face Sets")
+        box.operator("sculpt.sts_face_set_pick", text=text, translate=False, icon='EYEDROPPER', depress=on)
+        row = box.row(align=True)
+        row.scale_y = 1.3
+        for style, text in (('SHARP', "Sharp Edge"), ('CHAMFER', "Flat Bevel"), ('ROUND', "Round Bevel")):
+            row.operator("sculpt.sts_face_set_hard_edge", text=text).style = style
 
         col = layout.column(align=True)
         col.operator("sculpt.face_sets_create", text="Face Set from Mask").mode = 'MASKED'
