@@ -6,7 +6,8 @@ Curve tab
     Points               Subdivide / Decimate (Edit Mode)
     Convert              Points to Metaballs
 Generate tab
-  Parametric Curves      Spiral, Lissajous, Strand, Cross Net
+  Parametric Curves      Spiral, Lissajous, Strand, Cross Net, Knit Tube
+    Shape Settings       parameters and guide of the active Spiral / Strand / Knit
 """
 
 import bpy
@@ -14,7 +15,7 @@ from bpy.app.translations import pgettext_iface as iface
 
 from ...core import curve_utils as cu
 from ...core import tabs
-from . import ops_draw, ops_generate
+from . import ops_draw, ops_generate, strand
 
 
 class _Panel:
@@ -131,10 +132,44 @@ class VIEW3D_PT_sts_curve_generate(_Panel, bpy.types.Panel):
             self.layout.label(text="Object Mode only", icon='INFO')
 
 
+class VIEW3D_PT_sts_strand_settings(_Panel, bpy.types.Panel):
+    bl_label = "Shape Settings"
+    bl_category = tabs.GENERATE
+    bl_parent_id = "VIEW3D_PT_sts_curve_generate"
+
+    @classmethod
+    def poll(cls, context):
+        return strand.settings_of(context.object) is not None
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        obj = context.object
+        st = strand.settings_of(obj)
+        if context.mode != 'OBJECT':
+            layout.label(text="Object Mode only", icon='INFO')
+        body = layout.column()
+        body.enabled = context.mode == 'OBJECT'
+
+        def draw_guide(col):
+            col.prop(st, "guide", icon='CURVE_DATA')
+            if st.guide:
+                col.prop(st, "follow")
+                if not st.guide.users_scene:
+                    col.label(text="The guide curve was deleted", icon='ERROR')
+
+        strand.KINDS[st.kind].draw(st.params(), body, draw_guide, st.guide is not None)
+        cu.CurveGeometryProps.draw_geometry(obj.data, body)
+        body.operator("curve.sts_strand_release", icon='UNLINKED')
+        body.label(text="Needed before editing points by hand", icon='INFO')
+
+
 classes = (
     VIEW3D_PT_sts_bezier_draw,
     VIEW3D_PT_sts_bezier_effects,
     VIEW3D_PT_sts_bezier_points,
     VIEW3D_PT_sts_bezier_convert,
     VIEW3D_PT_sts_curve_generate,
+    VIEW3D_PT_sts_strand_settings,
 )

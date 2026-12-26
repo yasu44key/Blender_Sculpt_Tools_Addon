@@ -205,9 +205,10 @@ def test_generators():
     cases = [
         ("sts_spiral_add", {}, 1),
         ("sts_lissajous_add", {}, 1),
-        ("sts_strand_add", {"mode": 'BRAID', "strands": 3}, 3),
+        ("sts_strand_add", {"mode": 'PLAIT', "strands": 3}, 3),
         ("sts_strand_add", {"mode": 'DIAMOND', "strands": 3}, 4),
         ("sts_strand_add", {"mode": 'WIRE', "strands": 2, "tilt_track": True}, 2),
+        ("sts_knit_add", {}, 1),
         ("sts_crossnet_add", {"strands_a": 4, "strands_b": 6}, 10),
         ("sts_lissajous_add", {"bevel_depth": 0.1, "tilt_mode": 'PROGRESSIVE'}, 1),
     ]
@@ -226,6 +227,397 @@ def test_generators():
     obj = bpy.context.object
     end = obj.data.splines[0].bezier_points[-1].co
     check("strand follows guide curve", (end - Vector((4, 0, 0))).length < 1.0, str(end))
+
+
+def dist_to_line(p, pts):
+    best = 1e9
+    for a, b in zip(pts, pts[1:]):
+        d = b - a
+        u = max(0.0, min(1.0, (p - a).dot(d) / d.length_squared)) if d.length_squared else 0.0
+        best = min(best, (p - a - d * u).length)
+    return best
+
+
+def upd():
+    bpy.context.view_layer.update()
+
+
+ARCH = [(0, 0, 0), (5, 0, 2), (10, 0, 0)]
+
+
+def add_strand(guide="Guide", **kw):
+    kw = {"steps": 48, "radius": 0.2, "turns": 1.0, **kw}
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.ops.curve.sts_strand_add(guide_name=guide, **kw)
+    return bpy.context.object
+
+
+def test_strand_guide_runs_once():
+    """Thickness, extrude or a Mirror on the guide used to make strands run back to the start."""
+    def bevel(o): o.data.bevel_depth = 0.1
+    def extrude(o): o.data.extrude = 0.1
+    def mirror(o): o.modifiers.new("m", 'MIRROR')
+    ref = None
+    for label, change in (("plain", None), ("bevel", bevel), ("extrude", extrude), ("mirror", mirror)):
+        g = make_curve(ARCH, name="Guide_" + label)
+        if change:
+            change(g)
+        upd()
+        cs = coords(add_strand(g.name))
+        xs = [c.x for c in cs]
+        check(f"guide {label}: start to end once", all(b > a - 0.05 for a, b in zip(xs, xs[1:]))
+              and xs[0] < 0.3 and xs[-1] > 9.7, str([round(x, 1) for x in xs]))
+        ref = ref or cs
+        check(f"guide {label}: same strand as plain guide",
+              max((a - b).length for a, b in zip(ref, cs)) < 1e-3)
+    g = make_curve(ARCH, name="Guide_cyc")
+    obj = add_strand(g.name, cyclic=True)
+    check("open guide: strands stay open", not any(s.use_cyclic_u for s in obj.data.splines))
+
+
+def test_strand_guide_closed_and_multi():
+    ring = [(3, 0, 0), (0, 3, 1), (-3, 0, 0), (0, -3, 1)]
+    make_curve(ring, name="Guide", cyclic=True)
+    for mode in ('WIRE', 'DIAMOND', 'PLAIT', 'WOVEN'):
+        obj = add_strand(mode=mode, steps=256, turns=1.3)
+        check(f"closed guide {mode}: strands closed", all(s.use_cyclic_u for s in obj.data.splines))
+        for s in obj.data.splines:
+            cs = [p.co.copy() for p in s.bezier_points]
+            steps = [(b - a).length for a, b in zip(cs, cs[1:])]
+            seam = (cs[0] - cs[-1]).length
+            if seam > max(steps) * 1.1:
+                check(f"closed guide {mode}: no jump at the seam", False, f"{seam} {max(steps)}")
+                break
+        else:
+            check(f"closed guide {mode}: no jump at the seam", True)
+    make_curve(line(4), name="Two", extra=[line(4, y=5.0)])
+    obj = add_strand("Two")
+    check("two splines in the guide: a set of strands on each", len(obj.data.splines) == 6)
+    check("two splines: no strand jumps across", all(
+        max(p.co.y for p in s.bezier_points) - min(p.co.y for p in s.bezier_points) < 0.5
+        for s in obj.data.splines))
+
+
+def test_guide_nurbs_matches_blender():
+    """Our own NURBS evaluation (used for thick guides) = Blender's."""
+    gd = submodule("modules.bezier_draw.guide")
+    pts = [(0, 0, 0), (1, 2, 0), (3, 2, 1), (4, 0, 0), (6, -1, 0), (7, 1, 2), (8, 0, 0)]
+    full = pts + [(8, -3, 0), (6, -4, 1), (4, -5, 0), (2, -4, 0), (0, -2, 0)]    # 12: fits cyclic + bezier
+    for order in (3, 4):
+        for cyc in (False, True):
+            for end in (False, True):
+                for bez, pts in ((False, full[:7]), (True, full[:7]), (True, full)):
+                    d = bpy.data.curves.new("N", 'CURVE')
+                    d.dimensions = '3D'
+                    sp = d.splines.new('NURBS')
+                    sp.points.add(len(pts) - 1)
+                    for i, (p, c) in enumerate(zip(sp.points, pts)):
+                        p.co = (*c, 2.0 if i == 2 else 1.0)
+                    sp.order_u = order
+                    sp.use_cyclic_u, sp.use_endpoint_u, sp.use_bezier_u = cyc, end, bez
+                    o = bpy.data.objects.new("N", d)
+                    bpy.context.collection.objects.link(o)
+                    upd()
+                    a = gd.center_lines(o, bpy.context.evaluated_depsgraph_get())[0][0]
+                    b = gd.spline_points(sp)[0]
+                    err = max(dist_to_line(p, b + b[:1] if cyc else b) for p in a)
+                    err = max(err, max(dist_to_line(p, a + a[:1] if cyc else a) for p in b))
+                    check(f"nurbs order {order} cyclic {cyc} endpoint {end} bezier {bez} points {len(pts)}", err < 0.05,
+                          f"{err:.3f} {len(a)} {len(b)}")
+
+
+def test_strand_follows_guide():
+    g = make_curve(ARCH, name="Guide")
+    obj = add_strand()
+    st = obj.sts_bezier_draw
+    check("parameters kept on the object", st.enabled and st.guide == g and st.steps == 48
+          and abs(st.radius - 0.2) < 1e-6)
+    before = coords(obj)
+
+    g.location.z = 3.0
+    upd()
+    check("follows the guide object being moved",
+          max((b + Vector((0, 0, 3)) - a).length for a, b in zip(coords(obj), before)) < 1e-3)
+
+    for b in obj.data.splines[0].bezier_points:
+        b.radius = 0.5
+    obj.select_set(False)
+    bpy.context.view_layer.objects.active = g
+    bpy.ops.object.mode_set(mode='EDIT')
+    g.data.splines[0].bezier_points[-1].co = (10, 6, 0)
+    g.data.update_tag()
+    upd()
+    end = coords(obj)[-1]
+    check("follows point edits while the guide is in Edit Mode",
+          (end - Vector((10, 6, 3))).length < 0.3, str(end))
+    bpy.ops.object.mode_set(mode='OBJECT')
+    check("point radius survives following", abs(obj.data.splines[0].bezier_points[0].radius - 0.5) < 1e-6)
+
+    obj.select_set(True)     # Tab with both selected edits both
+    bpy.ops.object.mode_set(mode='EDIT')
+    g.data.splines[0].bezier_points[-1].co = (10, -6, 0)
+    g.data.update_tag()
+    upd()
+    bpy.ops.object.mode_set(mode='OBJECT')
+    upd()
+    end = coords(obj)[-1]
+    check("both in Edit Mode: catches up on leaving it", (end - Vector((10, -6, 3))).length < 0.3, str(end))
+
+    g.name = "Renamed"
+    g.location.z = 0.0
+    upd()
+    check("follows after renaming the guide", abs(coords(obj)[-1].z) < 0.3)
+
+    st.follow = False
+    held = coords(obj)
+    g.location.x = 50.0
+    upd()
+    check("Follow Guide off: stays", coords(obj) == held)
+    st.follow = True
+    check("Follow Guide on again: catches up", coords(obj)[0].x > 49)
+
+    ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    fresh = add_strand(g.name)
+    fv = fresh.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    check("updated strand = freshly made strand (handles too)", len(ev.vertices) == len(fv.vertices)
+          and max((a.co - b.co).length for a, b in zip(ev.vertices, fv.vertices)) < 1e-3)
+
+
+def test_strand_parameters_later():
+    make_curve(ARCH, name="Guide")
+    obj = add_strand()
+    st = obj.sts_bezier_draw
+    make_curve(line(3), name="Other")      # something else done since: F9 is gone
+    st.strands, st.steps = 5, 20
+    check("parameters change the strand later", len(obj.data.splines) == 5
+          and len(obj.data.splines[0].bezier_points) == 20)
+    check("guide dependency has no influence", [c.influence for c in obj.constraints] == [0.0])
+    st.guide = None
+    check("guide removed: dependency removed", not obj.constraints)
+    zs = [c.z for c in coords(obj)]
+    check("guide removed: straight", abs(max(zs) - min(zs) - st.length) < 1e-4)
+    obj.location = (5, 5, 5)
+    st.guide = bpy.data.objects["Guide"]
+    upd()
+    first = obj.matrix_world @ coords(obj)[0]
+    check("guide set later: lies on the guide", first.length < 0.3, str(first))
+
+    st.guide = obj
+    check("a strand cannot follow itself", not submodule("modules.bezier_draw.strand").rebuild(
+        obj, bpy.context.evaluated_depsgraph_get()))
+    st.guide = bpy.data.objects["Guide"]
+    held = coords(obj)
+    bpy.data.objects.remove(bpy.data.objects["Other"])
+    bpy.context.collection.objects.unlink(st.guide)
+    st.radius = 0.4
+    check("deleted guide: strand kept as it is", coords(obj) == held)
+
+    bpy.context.view_layer.objects.active = obj
+    r = bpy.ops.curve.sts_strand_release()
+    check("Make Editable lets go", r == {'FINISHED'} and not st.enabled and st.guide is None
+          and coords(obj) == held and not obj.constraints)
+
+
+def test_strand_animated_guide_and_reload():
+    g = make_curve(ARCH, name="Guide")
+    obj = add_strand()
+    g.location.z = 0.0
+    g.keyframe_insert("location", frame=1)
+    g.location.z = 8.0
+    g.keyframe_insert("location", frame=20)
+    bpy.context.scene.frame_set(20)
+    ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    check("animated guide: strand follows on that frame (evaluated, as rendered)",
+          ev.data.splines[0].bezier_points[0].co.z > 7.5)
+    path = os.path.join(bpy.app.tempdir, "strand.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    g, obj = bpy.data.objects["Guide"], bpy.data.objects["Strand"]
+    g.animation_data_clear()
+    g.location.z = -4.0
+    upd()
+    check("still follows after saving and reopening", coords(obj)[0].z < -3.5, str(coords(obj)[0]))
+
+
+def test_old_braid_becomes_wire():
+    """A file from before "Braid" was merged into Twisted Wire keeps its shapes."""
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(os.path.dirname(__file__), "data",
+                                                   "strand_before_merge.blend"))
+    strand = submodule("modules.bezier_draw.strand")
+    for name, mode, turns in (("BraidGuided", 'WIRE', 4.5), ("BraidMax", 'WIRE', 1024.0),
+                              ("WireHiddenFlatten", 'WIRE', 2.0), ("Diamond", 'DIAMOND', 0.5)):
+        obj = bpy.data.objects[name]
+        st = obj.sts_bezier_draw
+        saved = [coords(obj, i) for i in range(len(obj.data.splines))]
+        check(f"old file {name}: settings", st.mode == mode and abs(st.turns - turns) < 1e-4,
+              f"{st.mode} {st.turns}")
+        strand.rebuild(obj, bpy.context.evaluated_depsgraph_get())
+        err = max((a - b).length for i, cs in enumerate(saved) for a, b in zip(cs, coords(obj, i)))
+        check(f"old file {name}: same shape when rebuilt", err < 1e-3, f"{err}")
+    st = bpy.data.objects["BraidGuided"].sts_bezier_draw
+    strand.upgrade(st)
+    check("upgraded only once", abs(st.turns - 4.5) < 1e-4)
+
+
+def test_render_with_hidden_guide():
+    """The usual setup: guide animated and hidden from render."""
+    g = make_curve([(-4, 0, 0), (0, 0, 0), (4, 0, 0)], name="Guide")
+    g.hide_render = True
+    for frame, z in ((1, -2.0), (10, 2.0)):
+        g.location.z = z
+        g.keyframe_insert("location", frame=frame)
+    bpy.context.scene.frame_set(1)
+    add_strand(bevel_depth=0.2)
+    sc = bpy.context.scene
+    cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', 8.0
+    cam.location, cam.rotation_euler = (0, -10, 0), (math.pi / 2, 0, 0)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    sc.render.engine = 'BLENDER_WORKBENCH'
+    sc.render.film_transparent = True
+    sc.render.resolution_x = sc.render.resolution_y = 64
+    sc.render.image_settings.file_format = 'PNG'
+    sc.frame_start, sc.frame_end, sc.frame_step = 1, 10, 9
+    sc.render.filepath = os.path.join(bpy.app.tempdir, "hidden_")
+    bpy.ops.render.render(animation=True)
+    rows = []
+    for frame in (1, 10):
+        img = bpy.data.images.load(f"{sc.render.filepath}{frame:04d}.png")
+        px = img.pixels[:]
+        ys = [i // 64 for i in range(64 * 64) if px[i * 4 + 3] > 0.5]
+        rows.append(sum(ys) / len(ys) if ys else -1)
+    check("render: strand is on the animated, render-hidden guide", abs(rows[0] - 16) < 3
+          and abs(rows[1] - 48) < 3, str(rows))
+
+
+def test_big_curves_are_fast():
+    import time
+    g = make_curve(ARCH, name="Guide")
+    bpy.ops.curve.sts_knit_add(guide_name="Guide", stitches=24, rows=80)
+    t = time.time()
+    g.location.z = 1.0
+    upd()
+    check("23,000 points follow within 2 s", time.time() - t < 2.0, f"{time.time() - t:.2f}")
+    p = bpy.context.object.data.splines[0].bezier_points[500]
+    check("handles belong to the moved points", (p.handle_left - p.co).length < 0.1
+          and p.handle_left_type == 'AUTO', f"{p.handle_left} {p.co}")
+
+
+def test_spiral_follows_guide():
+    g = make_curve(ARCH, name="Guide")
+    g.data.bevel_depth = 0.1
+    upd()
+    r = bpy.ops.curve.sts_spiral_add(guide_name="Guide", radius_start=0.2, radius_end=1.0, turns=5.0)
+    obj = bpy.context.object
+    st = obj.sts_bezier_draw
+    axis = submodule("modules.bezier_draw.guide").center_lines(
+        g, bpy.context.evaluated_depsgraph_get())[0][0]
+    cs = coords(obj)
+    check("spiral on a guide: radius goes from start to end", r == {'FINISHED'}
+          and abs((cs[0] - axis[0]).length - 0.2) < 1e-3 and abs((cs[-1] - axis[-1]).length - 1.0) < 1e-3)
+    g.location.z = 3.0
+    upd()
+    check("spiral follows the guide",
+          max((b + Vector((0, 0, 3)) - a).length for a, b in zip(coords(obj), cs)) < 1e-3)
+    st.spiral.radius_end = 0.2
+    check("spiral: parameters adjustable later", abs((coords(obj)[-1] - axis[-1]
+                                                      - Vector((0, 0, 3))).length - 0.2) < 1e-3)
+    st.guide = None
+    st.spiral.height = 7.0
+    check("spiral without guide: spring", abs(coords(obj)[-1].z - 7.0) < 1e-4)
+    make_curve([(3, 0, 0), (0, 3, 0), (-3, 0, 0), (0, -3, 0)], name="Ring", cyclic=True)
+    st.guide = bpy.data.objects["Ring"]
+    check("closed guide, equal radii: closed spiral", obj.data.splines[0].use_cyclic_u)
+    st.spiral.radius_end = 0.5
+    check("closed guide, different radii: open spiral", not obj.data.splines[0].use_cyclic_u)
+
+
+def sampled(obj, per=8):
+    gd = submodule("modules.bezier_draw.guide")
+    for s in obj.data.splines:
+        s.resolution_u = per
+    lines = gd.center_lines(obj, bpy.context.evaluated_depsgraph_get())
+    return [pts for pts, _closed in lines]
+
+
+def test_flat_braid_and_woven_tube():
+    for n in (3, 4, 5):
+        obj = add_strand("", mode='PLAIT', strands=n, steps=128, length=4.0)
+        cs = [coords(obj, i) for i in range(n)]
+        gap = min((a - b).length for i in range(n) for j in range(i) for a, b in zip(cs[i], cs[j]))
+        check(f"flat braid {n}: strands never meet", gap > 0.05, f"{gap}")
+        ups = []       # who is in front where strand 0 passes the others
+        for s in range(127):
+            for j in range(1, n):
+                d0, d1 = cs[0][s].x - cs[j][s].x, cs[0][s + 1].x - cs[j][s + 1].x
+                if d0 * d1 < 0:
+                    ups.append(cs[0][s].y > cs[j][s].y)
+        check(f"flat braid {n}: over and under in turn", len(ups) > 2
+              and all(a != b for a, b in zip(ups, ups[1:])), str(ups))
+    obj = add_strand("", mode='WOVEN', strands=8, steps=257, turns=0.5, radius=0.5, weave=0.05)
+    cs = [coords(obj, i) for i in range(8)]
+    ups = []
+    for s in range(1, 256):
+        for j in range(4, 8):
+            a, b = cs[0][s], cs[j][s]
+            if a.xy.angle(b.xy) < 0.01:
+                ups.append(a.xy.length - b.xy.length)
+    check("woven tube: over and under in turn", len(ups) > 5
+          and all(a * b < 0 for a, b in zip(ups, ups[1:])) and min(map(abs, ups)) > 0.08, str(ups))
+
+
+def test_knit_tube():
+    from mathutils.kdtree import KDTree
+    r = bpy.ops.curve.sts_knit_add(stitches=8, rows=6, radius=0.5, length=1.8, loop_depth=0.06)
+    obj = bpy.context.object
+    st = obj.sts_bezier_draw
+    check("knit: one yarn", r == {'FINISHED'} and len(obj.data.splines) == 1
+          and len(obj.data.splines[0].bezier_points) == 8 * 6 * 12)
+    zs = [c.z for c in coords(obj)]
+    check("knit: keeps the length", max(zs) - min(zs) < 1.8 + 1e-4 and max(zs) - min(zs) > 1.5)
+    pts = sampled(obj)[0]
+    per = 12 * 8                     # samples per stitch
+    kd = KDTree(len(pts))
+    for i, c in enumerate(pts):
+        kd.insert(c, i)
+    kd.balance()
+    near = min(d for i, c in enumerate(pts) for _co, j, d in kd.find_range(c, 0.08) or [(0, 0, 9)]
+               if abs(i - j) > per // 3) if any(
+        abs(i - j) > per // 3 for i, c in enumerate(pts) for _co, j, _d in kd.find_range(c, 0.08)) else 0.08
+    check("knit: the yarn does not touch itself", near > 0.04, f"{near}")
+
+    # Unrolled, one loop against the row above: over, under, under, over.
+    def flat(i):
+        c = pts[i]
+        return math.atan2(c.y, c.x) * 0.5, c.z, c.xy.length
+    mid = 8 * 3 * per
+    low = [flat(i) for i in range(mid + per, mid + 2 * per + 1)]
+    up = [flat(i) for i in range(mid + 9 * per - per // 4, mid + 10 * per + per // 4)]
+    signs = []
+    for (ax, ay, ar), (bx, by, _b) in zip(low, low[1:]):
+        for (cx, cy, cr), (dx, dy, _d) in zip(up, up[1:]):
+            den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
+            if abs(den) < 1e-15:
+                continue
+            t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den
+            u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den
+            if 0 <= t < 1 and 0 <= u < 1:
+                signs.append(ar > cr)
+    check("knit: loops are really interlocked", len(signs) == 4 and signs[0] == signs[3]
+          and signs[1] == signs[2] and signs[0] != signs[1], str(signs))
+
+    g = make_curve([(3, 0, 0), (0, 3, 1), (-3, 0, 0), (0, -3, 1)], name="Ring", cyclic=True)
+    upd()
+    st.guide = g
+    st.knit.rows = 40
+    cs = coords(obj)
+    big = max((a - b).length for a, b in zip(cs, cs[1:]))
+    check("knit on a closed guide: closed without a jump", obj.data.splines[0].use_cyclic_u
+          and (cs[0] - cs[-1]).length < big * 1.1, f"{(cs[0] - cs[-1]).length} {big}")
+    g.location.z = 5.0
+    upd()
+    check("knit follows the guide", min(c.z for c in coords(obj)) > 4.0)
 
 
 def test_connect_g1():
@@ -274,5 +666,17 @@ run([
     test_subdivide_whole_curve,
     test_points_to_metaballs,
     test_generators,
+    test_strand_guide_runs_once,
+    test_strand_guide_closed_and_multi,
+    test_guide_nurbs_matches_blender,
+    test_strand_follows_guide,
+    test_strand_parameters_later,
+    test_strand_animated_guide_and_reload,
+    test_old_braid_becomes_wire,
+    test_render_with_hidden_guide,
+    test_big_curves_are_fast,
+    test_spiral_follows_guide,
+    test_flat_braid_and_woven_tube,
+    test_knit_tube,
     test_connect_g1,
 ])

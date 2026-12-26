@@ -1,14 +1,16 @@
 """Parametric Bezier curve generators (Add > Curve, and the Generate tab).
 
-All options stay adjustable afterwards in the Adjust Last Operation panel (F9).
+All options stay adjustable afterwards in the Adjust Last Operation panel (F9);
+those of Spiral, Strand Curve and Knit Tube also later, in the sidebar (strand.py).
 """
 
 import math
 
 import bpy
-from mathutils import Matrix, Vector
 
 from ...core import curve_utils as cu
+from . import guide as gd
+from . import patterns, strand
 
 
 class _Generator(cu.CurveGeometryProps, cu.PointTiltProps):
@@ -83,162 +85,70 @@ class CURVE_OT_sts_lissajous_add(_Generator, bpy.types.Operator):
 
 # ---------------------------------------------------------------------------
 
-def _resample(points, n):
-    """Arc-length resample a list of Vectors to exactly n points."""
-    if len(points) < 2:
-        return [points[0]] * n
-    arcs = [0.0]
-    for i in range(1, len(points)):
-        arcs.append(arcs[-1] + (points[i] - points[i - 1]).length)
-    total = arcs[-1]
-    if total < 1e-10:
-        return [points[0]] * n
-    out, j = [], 0
-    for k in range(n):
-        target = total * cu.param_t(k, n)
-        while j < len(arcs) - 2 and arcs[j + 1] < target:
-            j += 1
-        seg = arcs[j + 1] - arcs[j]
-        u = (target - arcs[j]) / seg if seg > 1e-10 else 0.0
-        out.append(points[j].lerp(points[j + 1], u))
-    return out
+class _Guided(_Generator):
+    """A generator that can follow a guide curve and stays adjustable (see strand.py)."""
 
+    kind = ''
+    object_name = ''
 
-def _parallel_transport_frames(points):
-    """(normal, binormal) per point, transported along the polyline."""
-    n = len(points)
-    tangents = []
-    for i in range(n):
-        a = points[max(i - 1, 0)]
-        b = points[min(i + 1, n - 1)]
-        v = b - a
-        tangents.append(v.normalized() if v.length_squared > 1e-10
-                        else (tangents[-1] if tangents else Vector((0, 0, 1))))
-    t = tangents[0]
-    seed = Vector((1, 0, 0)) if abs(t.dot(Vector((0, 0, 1)))) > 0.98 else Vector((0, 0, 1))
-    nv = t.cross(seed).cross(t).normalized()
-    bv = t.cross(nv).normalized()
-    frames = [(nv.copy(), bv.copy())]
-    for i in range(1, n):
-        t_new = tangents[i]
-        axis = t.cross(t_new)
-        if axis.length_squared > 1e-10:
-            axis.normalize()
-            rot = Matrix.Rotation(math.acos(max(-1.0, min(1.0, t.dot(t_new)))), 3, axis)
-            nv = (rot @ nv).normalized()
-            bv = (rot @ bv).normalized()
-        t = t_new
-        frames.append((nv.copy(), bv.copy()))
-    return frames
-
-
-class CURVE_OT_sts_strand_add(_Generator, bpy.types.Operator):
-    """Add twisted wire / braid strands, optionally following a guide curve"""
-    bl_idname = "curve.sts_strand_add"
-    bl_label = "Strand Curve"
-
-    mode: bpy.props.EnumProperty(
-        name="Mode",
-        items=[('WIRE', "Twisted Wire", "Strands spiral around a common axis"),
-               ('BRAID', "Braid", "Strands weave over and under each other"),
-               ('DIAMOND', "Diamond Braid", "Two groups turning in opposite directions")],
-        default='BRAID',
-    )
-    strands: bpy.props.IntProperty(name="Strands", default=3, min=2, max=16)
-    steps: bpy.props.IntProperty(name="Points", default=128, min=8, max=2048,
-                                 description="Points per strand")
-    radius: bpy.props.FloatProperty(name="Radius", default=0.5, min=0.01, max=10.0, unit='LENGTH')
-    turns: bpy.props.FloatProperty(name="Turns", default=4.0, min=0.1, max=64.0)
-    length: bpy.props.FloatProperty(name="Length", default=3.0, min=0.01, max=200.0, unit='LENGTH',
-                                    description="Strand length when no guide curve is used")
-    flatten: bpy.props.FloatProperty(name="Flatten", default=1.0, min=0.01, max=1.0,
-                                     description="1 = round, small = flat ribbon")
-    cyclic: bpy.props.BoolProperty(name="Cyclic", default=False)
     guide_name: bpy.props.StringProperty(
         name="Guide Curve", default="",
         description="Curve object to follow (empty = straight along Z)")
-    tilt_track: bpy.props.BoolProperty(
-        name="Follow Strand Angle", default=False,
-        description="Add each strand's rotation to the tilt (keeps Twisted Wire extrude facing outwards)")
-
-    def _offset(self, k, n_strands, t):
-        if self.mode == 'WIRE':
-            ang = math.tau * (t * self.turns + k / n_strands)
-            return self.radius * math.cos(ang), self.radius * math.sin(ang)
-        if self.mode == 'BRAID':
-            ang = math.tau * (n_strands * t * self.turns + k / n_strands)
-        else:  # DIAMOND
-            half = n_strands // 2
-            sign = 1 if k < half else -1
-            ang = sign * half * math.tau * t * self.turns + math.tau * (k % half) / half
-        return self.radius * math.cos(ang), self.radius * math.sin(ang) * self.flatten
-
-    def _guide(self, context):
-        guide = context.scene.objects.get(self.guide_name)
-        if not cu.is_curve(guide):
-            return None
-        eval_obj = guide.evaluated_get(context.evaluated_depsgraph_get())
-        mesh = eval_obj.to_mesh()
-        raw = [guide.matrix_world @ v.co for v in mesh.vertices] if mesh else []
-        eval_obj.to_mesh_clear()
-        if len(raw) < 2:
-            return None
-        pts = _resample(raw, self.steps)
-        return pts, _parallel_transport_frames(pts)
 
     def execute(self, context):
-        n_strands = self.strands + (self.strands % 2 if self.mode == 'DIAMOND' else 0)
-        guide = self._guide(context) if self.guide_name else None
-        if self.guide_name and guide is None:
-            self.report({'WARNING'}, "Guide curve not usable; using a straight axis")
+        guide = context.scene.objects.get(self.guide_name)
+        lines = None
+        if cu.is_curve(guide):
+            lines = gd.center_lines(guide, context.evaluated_depsgraph_get())
+        if not lines:
+            if self.guide_name:
+                self.report({'WARNING'}, "Guide curve not usable; using a straight axis")
+            guide = None
 
-        data = self.new_curve("Strand")
-        n = self.steps
-        for k in range(n_strands):
-            coords, tilts = [], []
-            for s in range(n):
-                t = s / n if self.cyclic else cu.param_t(s, n)
-                ox, oy = self._offset(k, n_strands, t)
-                if guide:
-                    pt = guide[0][s]
-                    nv, bv = guide[1][s]
-                    coords.append(pt + ox * nv + oy * bv)
-                else:
-                    coords.append((ox, oy, t * self.length - self.length * 0.5))
-                tilt = self.tilt_at(cu.param_t(s, n))
-                if self.tilt_track:
-                    tilt += math.tau * (k / n_strands + t * self.turns)
-                tilts.append(tilt)
-            cu.add_bezier_spline(data, coords, tilts, self.cyclic)
-
-        # A guided strand is built in world space.
-        cu.link_new_object(context, "Strand", data,
-                           location=(0.0, 0.0, 0.0) if guide else None)
+        data = self.new_curve(self.object_name)
+        strand.write(data, strand.KINDS[self.kind].build(self, lines))
+        # A guided curve is built in world space.
+        obj = cu.link_new_object(context, self.object_name, data,
+                                 location=(0.0, 0.0, 0.0) if guide else None)
+        strand.adopt(obj, self.kind, self, guide)
         return {'FINISHED'}
 
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = True
-        layout.prop(self, "mode")
-        col = layout.column(align=True)
-        col.prop(self, "strands")
-        if self.mode == 'DIAMOND' and self.strands % 2:
-            col.label(text="Rounded up to an even number", icon='INFO')
-        col.prop(self, "steps")
-        col.prop(self, "radius")
-        col.prop(self, "turns")
-        if self.mode != 'WIRE':
-            col.prop(self, "flatten")
-        layout.prop(self, "cyclic")
-        layout.prop_search(self, "guide_name", context.scene, "objects", icon='CURVE_DATA')
         guide = context.scene.objects.get(self.guide_name)
-        if self.guide_name and not cu.is_curve(guide):
-            layout.label(text="Pick a curve object", icon='ERROR')
-        if not cu.is_curve(guide):
-            layout.prop(self, "length")
-        col = self.draw_tilt(layout)
-        col.prop(self, "tilt_track")
+
+        def draw_guide(col):
+            col.prop_search(self, "guide_name", context.scene, "objects", icon='CURVE_DATA')
+            if self.guide_name and not cu.is_curve(guide):
+                col.label(text="Pick a curve object", icon='ERROR')
+
+        strand.KINDS[self.kind].draw(self, layout, draw_guide, cu.is_curve(guide))
         self.draw_geometry(layout)
+
+
+class CURVE_OT_sts_strand_add(_Guided, strand.StrandProps, bpy.types.Operator):
+    """Add twisted wire / braid strands, optionally following a guide curve"""
+    bl_idname = "curve.sts_strand_add"
+    bl_label = "Strand Curve"
+    kind = 'STRAND'
+    object_name = "Strand"
+
+
+class CURVE_OT_sts_spiral_add(_Guided, patterns.SpiralProps, bpy.types.Operator):
+    """Add a flat spiral or a spring, optionally winding around a guide curve"""
+    bl_idname = "curve.sts_spiral_add"
+    bl_label = "Spiral"
+    kind = 'SPIRAL'
+    object_name = "Spiral"
+
+
+class CURVE_OT_sts_knit_add(_Guided, patterns.KnitProps, bpy.types.Operator):
+    """Add a knitted tube made of one yarn, optionally following a guide curve"""
+    bl_idname = "curve.sts_knit_add"
+    bl_label = "Knit Tube"
+    kind = 'KNIT'
+    object_name = "Knit"
 
 
 # ---------------------------------------------------------------------------
@@ -293,49 +203,12 @@ class CURVE_OT_sts_crossnet_add(_Generator, bpy.types.Operator):
         self.draw_geometry(layout)
 
 
-# ---------------------------------------------------------------------------
-
-class CURVE_OT_sts_spiral_add(_Generator, bpy.types.Operator):
-    """Add a flat spiral or a spring at the 3D cursor"""
-    bl_idname = "curve.sts_spiral_add"
-    bl_label = "Spiral"
-
-    radius_start: bpy.props.FloatProperty(name="Start Radius", default=1.0, min=0.0, unit='LENGTH')
-    radius_end: bpy.props.FloatProperty(name="End Radius", default=5.0, min=0.0, unit='LENGTH')
-    height: bpy.props.FloatProperty(name="Height", default=0.0, unit='LENGTH',
-                                    description="0 = flat spiral, other values = spring")
-    turns: bpy.props.FloatProperty(name="Turns", default=3.0, min=0.1, max=200.0)
-    steps: bpy.props.IntProperty(name="Points", default=128, min=8, max=4096)
-
-    def execute(self, context):
-        n = self.steps
-        coords, tilts = [], []
-        for i in range(n):
-            t = cu.param_t(i, n)
-            ang = t * self.turns * math.tau
-            r = self.radius_start + (self.radius_end - self.radius_start) * t
-            coords.append((r * math.cos(ang), r * math.sin(ang), t * self.height))
-            tilts.append(self.tilt_at(t))
-        data = self.new_curve("Spiral")
-        cu.add_bezier_spline(data, coords, tilts)
-        cu.link_new_object(context, "Spiral", data)
-        return {'FINISHED'}
-
-    def draw(self, _context):
-        layout = self.layout
-        layout.use_property_split = True
-        col = layout.column(align=True)
-        for name in ("radius_start", "radius_end", "height", "turns", "steps"):
-            col.prop(self, name)
-        self.draw_tilt(layout)
-        self.draw_geometry(layout)
-
-
 GENERATORS = (
     (CURVE_OT_sts_spiral_add, 'FORCE_VORTEX'),
     (CURVE_OT_sts_lissajous_add, 'FORCE_MAGNETIC'),
     (CURVE_OT_sts_strand_add, 'FORCE_CURVE'),
     (CURVE_OT_sts_crossnet_add, 'MESH_GRID'),
+    (CURVE_OT_sts_knit_add, 'MOD_CLOTH'),
 )
 
 

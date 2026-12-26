@@ -6,7 +6,7 @@ spiral/bezier_spiral.py
 
 import bpy
 
-from . import ops_connect, ops_convert, ops_draw, ops_effects, ops_generate, ops_topology, panels
+from . import ops_connect, ops_convert, ops_draw, ops_effects, ops_generate, ops_topology, panels, strand
 
 META = {
     "label": "Bezier Draw",
@@ -70,13 +70,25 @@ JA = {
     "Strand Curve": "ストランドカーブ",
     "Cross Net": "クロスネット",
     "Twisted Wire": "より線",
-    "Braid": "三つ編み",
     "Diamond Braid": "ダイヤ編み",
     "Strands": "本数",
     "Radius": "半径",
     "Length": "長さ",
     "Guide Curve": "ガイドカーブ",
     "Follow Strand Angle": "ストランドの角度に追従",
+    "Shape Settings": "形状の設定",
+    "Plait / Flat Braid": "三つ編み・平編み",
+    "Woven Tube": "筒編み",
+    "Knit Tube": "ニットチューブ",
+    "Stitches Around": "1周の目数",
+    "Rows": "段数",
+    "Points per Stitch": "1目のポイント数",
+    "Loop Overlap": "輪の重なり",
+    "Loop Depth": "輪の奥行き",
+    "Follow Guide": "ガイドに追従",
+    "Make Editable": "追従をやめて編集可能にする",
+    "Needed before editing points by hand": "点を手で編集する前に押してください",
+    "The guide curve was deleted": "ガイドカーブが削除されています",
     "Pick a curve object": "カーブオブジェクトを選んでください",
     "Rounded up to an even number": "偶数に切り上げます",
     "Strands (vertical)": "本数（縦）",
@@ -110,6 +122,7 @@ classes = (
     + ops_topology.classes
     + ops_connect.classes
     + ops_convert.classes
+    + strand.classes
     + ops_generate.classes
     + panels.classes
 )
@@ -119,11 +132,13 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
     bpy.types.Scene.sts_bezier_draw = bpy.props.PointerProperty(type=ops_draw.BezierDrawSettings)
+    strand.register()
     bpy.types.VIEW3D_MT_curve_add.append(ops_generate.add_menu)
 
 
 def unregister():
     bpy.types.VIEW3D_MT_curve_add.remove(ops_generate.add_menu)
+    strand.unregister()
     del bpy.types.Scene.sts_bezier_draw
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

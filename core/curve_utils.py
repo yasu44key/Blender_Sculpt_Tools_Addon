@@ -255,13 +255,24 @@ def add_bezier_spline(curve_data, coords, tilts=None, cyclic=False):
     spline = curve_data.splines.new('BEZIER')
     spline.bezier_points.add(len(coords) - 1)
     spline.use_cyclic_u = cyclic
-    for i, bp in enumerate(spline.bezier_points):
-        bp.co = coords[i]
-        bp.handle_left_type = 'AUTO'
-        bp.handle_right_type = 'AUTO'
-        if tilts is not None:
-            bp.tilt = tilts[i]
+    auto = [HANDLE_AUTO] * len(coords)
+    spline.bezier_points.foreach_set("handle_left_type", auto)
+    spline.bezier_points.foreach_set("handle_right_type", auto)
+    set_bezier_points(spline, [x for c in coords for x in c], tilts)
     return spline
+
+
+HANDLE_AUTO = bpy.types.BezierSplinePoint.bl_rna.properties["handle_left_type"].enum_items['AUTO'].value
+
+
+def set_bezier_points(spline, flat_coords, tilts=None):
+    """Write all points at once. Assigning bp.co makes Blender recalculate the
+    handles of the whole spline, so doing that per point is quadratic."""
+    bps = spline.bezier_points
+    if tilts is not None:
+        bps.foreach_set("tilt", tilts)
+    bps.foreach_set("co", flat_coords)
+    bps[-1].co = flat_coords[-3:]       # recalculates the handles, once
 
 
 def link_new_object(context, name, data, location=None):
