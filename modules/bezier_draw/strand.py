@@ -20,7 +20,7 @@ from . import patterns
 TWO_WAY = {'DIAMOND', 'WOVEN'}      # two groups turning in opposite directions
 
 
-class StrandProps(cu.PointTiltProps):
+class StrandProps(patterns.GuideProps):
     """Parameters shared by the operator (F9) and the settings on the object."""
 
     mode: bpy.props.EnumProperty(
@@ -54,7 +54,8 @@ class StrandProps(cu.PointTiltProps):
 
 
 def _shared_props(cls):
-    return {**cu.PointTiltProps.__annotations__, **cls.__annotations__}
+    return {name: prop for c in reversed(cls.__mro__)
+            for name, prop in c.__dict__.get("__annotations__", {}).items()}
 
 
 # ---------------------------------------------------------------- geometry
@@ -63,9 +64,10 @@ def strand_count(p):
     return p.strands + (p.strands % 2 if p.mode in TWO_WAY else 0)
 
 
-def _offset(p, k, count, t, whole):
+def _offset(p, k, count, t, whole, spread=1.0, thick=1.0):
     """Position of strand k in the cross-section. ``whole`` rounds to complete
-    revolutions, so the strands of a closed guide meet at the seam."""
+    revolutions, so the strands of a closed guide meet at the seam. ``spread``
+    scales the distance; the weave needs room for the lines, so it goes with ``thick``."""
     two_way = p.mode in TWO_WAY
     group = count // 2 if two_way else 1
     revs = group * p.turns
@@ -76,32 +78,34 @@ def _offset(p, k, count, t, whole):
         # it alternates from crossing to crossing (3 strands = classic plait).
         ang = math.tau * (revs * t + k / count)
         wave = math.sin if count % 2 else math.cos
-        return p.radius * math.sin(ang), p.radius * p.flatten * wave((count - 1) * ang)
-    r = p.radius
+        r = p.radius * spread
+        return r * math.sin(ang), r * p.flatten * wave((count - 1) * ang)
+    r = p.radius * spread
     if two_way:
         sign = 1 if k < group else -1
         ang = math.tau * (sign * revs * t + (k % group) / group)
         if p.mode == 'WOVEN':
             # The groups cross every 1 / (2 * group * revs): swap over and under each time.
-            r += sign * p.weave * math.cos(math.tau * group * revs * t)
+            r += sign * p.weave * thick * math.cos(math.tau * group * revs * t)
     else:
         ang = math.tau * (revs * t + k / count)
     return r * math.cos(ang), r * math.sin(ang) * p.flatten
 
 
 def build(p, lines):
-    """[(coords, tilts, closed)] for every strand; no lines = straight along Z."""
+    """[(coords, tilts, radii, closed)] for every strand; no lines = straight along Z."""
     n, count, out = p.steps, strand_count(p), []
     for line in lines or [None]:
-        closed = line[1] if line else p.cyclic
+        closed = line.closed if line else p.cyclic
         if line:
-            pts = gd.resample(line[0], n, closed)
-            frames = gd.frames(pts, closed)
+            pts, frames, spread, thick = gd.rail(line, n, closed, p)
+        else:
+            spread = thick = [1.0] * n
         for k in range(count):
             coords, tilts = [], []
             for s in range(n):
                 t = s / n if closed else cu.param_t(s, n)
-                ox, oy = _offset(p, k, count, t, bool(line) and closed)
+                ox, oy = _offset(p, k, count, t, bool(line) and closed, spread[s], thick[s])
                 if line:
                     coords.append(pts[s] + ox * frames[s][0] + oy * frames[s][1])
                 else:
@@ -110,30 +114,39 @@ def build(p, lines):
                 if p.tilt_track:
                     tilt += math.tau * (k / count + t * p.turns)
                 tilts.append(tilt)
-            out.append((coords, tilts, closed))
+            out.append((coords, tilts, thick, closed))
     return out
 
 
-def write(data, strands):
+def write(data, strands, use_radii):
     """Put the strands into the curve. Splines are reused when the layout is the
-    same (keeps point radius and materials), and nothing is touched when nothing
-    changed, so following cannot trigger itself."""
+    same (keeps materials, and the point radius unless ``use_radii``), and nothing
+    is touched when nothing changed, so following cannot trigger itself."""
     same = len(data.splines) == len(strands) and all(
         sp.type == 'BEZIER' and len(sp.bezier_points) == len(c) and sp.use_cyclic_u == closed
-        for sp, (c, _t, closed) in zip(data.splines, strands))
+        for sp, (c, _t, _r, closed) in zip(data.splines, strands))
     if not same:
         data.splines.clear()
-        for coords, tilts, closed in strands:
-            cu.add_bezier_spline(data, coords, tilts, closed)
+        for coords, tilts, radii, closed in strands:
+            sp = cu.add_bezier_spline(data, coords, tilts, closed)
+            if use_radii:
+                sp.bezier_points.foreach_set("radius", radii)
         return True
     changed = False
-    for sp, (coords, tilts, _closed) in zip(data.splines, strands):
+    for sp, (coords, tilts, radii, _closed) in zip(data.splines, strands):
         bps = sp.bezier_points
         new_co = array('f', [x for c in coords for x in c])
         new_tilt = array('f', tilts)
         old_co, old_tilt = array('f', bytes(4 * len(new_co))), array('f', bytes(4 * len(tilts)))
         bps.foreach_get("co", old_co)
         bps.foreach_get("tilt", old_tilt)
+        if use_radii:
+            new_rad, old_rad = array('f', radii), array('f', bytes(4 * len(radii)))
+            bps.foreach_get("radius", old_rad)
+            if old_rad != new_rad:
+                bps.foreach_set("radius", new_rad)
+                bps[-1].radius = new_rad[-1]        # tells Blender about the change
+                changed = True
         if old_co == new_co and old_tilt == new_tilt:
             continue
         changed = True
@@ -149,6 +162,14 @@ _filling = False
 def _on_change(self, context):
     if not _filling:
         rebuild(self.id_data, context.evaluated_depsgraph_get())
+
+
+def _on_thickness(self, context):
+    if not _filling and not self.guide_thickness and self.id_data.data.is_editable:
+        for sp in self.id_data.data.splines:
+            for bp in sp.bezier_points:
+                bp.radius = 1.0
+    _on_change(self, context)
 
 
 def _on_guide(self, context):
@@ -179,9 +200,10 @@ def _guide_poll(self, obj):
 def _stored(group, cls):
     """Give a property group the parameters of ``cls``; changing one rebuilds the curve."""
     for name, prop in _shared_props(cls).items():
-        group.__annotations__[name] = prop.function(**prop.keywords, update=_on_change)
-    group.draw_tilt = cu.PointTiltProps.draw_tilt
-    group.tilt_at = cu.PointTiltProps.tilt_at
+        update = _on_thickness if name == "guide_thickness" else _on_change
+        group.__annotations__[name] = prop.function(**prop.keywords, update=update)
+    for name in ("draw_tilt", "tilt_at", "draw_influence"):
+        setattr(group, name, getattr(cls, name))
     return group
 
 
@@ -231,7 +253,9 @@ def settings_of(obj):
     return st if st.enabled else None
 
 
-VERSION = 1     # 1: "Braid" merged into Twisted Wire, which now uses Flatten
+# 1: "Braid" merged into Twisted Wire, which now uses Flatten
+# 2: the guide's point radius and tilt can be used
+VERSION = 2
 
 
 def upgrade(st):
@@ -241,12 +265,14 @@ def upgrade(st):
         return
     _filling = True
     try:
-        if st.kind == 'STRAND':
+        if st.version < 1 and st.kind == 'STRAND':
             if st.mode == '':           # the removed "Braid" turned once per strand and turn
                 st.mode = 'WIRE'
                 st.turns *= st.strands
             elif st.mode == 'WIRE':     # had no Flatten, but may hold a leftover value
                 st.flatten = 1.0
+        params = st.params()
+        params.guide_spread = params.guide_twist = params.guide_thickness = False
         st.version = VERSION
     finally:
         _filling = False
@@ -287,7 +313,8 @@ def rebuild(obj, depsgraph):
         lines = gd.center_lines(st.guide, depsgraph)
         if not lines:
             return False    # e.g. every point deleted while editing
-    return write(obj.data, KINDS[st.kind].build(st.params(), lines))
+    params = st.params()
+    return write(obj.data, KINDS[st.kind].build(params, lines), params.guide_thickness)
 
 
 def adopt(obj, kind, source, guide):
@@ -381,7 +408,9 @@ def draw_shape(p, layout, draw_guide, has_guide):
     if p.mode == 'WOVEN':
         col.prop(p, "weave")
     draw_guide(layout)
-    if not has_guide:
+    if has_guide:
+        p.draw_influence(layout)
+    else:
         layout.prop(p, "length")
         layout.prop(p, "cyclic")
     p.draw_tilt(layout).prop(p, "tilt_track")

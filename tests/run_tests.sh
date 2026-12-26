@@ -14,11 +14,15 @@ BF="/c/Program Files/Blender Foundation"
 WORK="$(cygpath -u "${TEMP:-/tmp}")/sts_test_$$"
 mkdir -p "$WORK/user_build"
 
+# STS_ZIP=<file>: test this ready-made zip instead of building one.
+ZIP="${STS_ZIP:-}"
+if [ -z "$ZIP" ]; then
 # Every Blender call below runs with an isolated user folder.
 BLENDER_USER_RESOURCES="$(cygpath -w "$WORK/user_build")" \
 "$BF/Blender 5.3/blender.exe" --factory-startup --command extension build \
   --source-dir "$(cygpath -w "$ROOT")" --output-dir "$(cygpath -w "$WORK")" | grep -iE "error|warn" ; ls "$WORK"/*.zip >/dev/null 2>&1 || exit 1
 ZIP="$(ls "$WORK"/*.zip | head -1)"
+fi
 
 status=0
 for v in $VERSIONS; do

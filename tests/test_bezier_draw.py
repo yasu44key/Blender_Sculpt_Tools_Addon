@@ -439,6 +439,112 @@ def test_strand_animated_guide_and_reload():
     check("still follows after saving and reopening", coords(obj)[0].z < -3.5, str(coords(obj)[0]))
 
 
+def test_guide_radius_and_tilt():
+    gd = submodule("modules.bezier_draw.guide")
+    ends = [(0, 0, 0), (0, 0, 5), (0, 0, 10)]       # along Z
+
+    def width(obj, i):       # distance of point i from the straight guide
+        return coords(obj)[i].xy.length
+    for label, thick in (("thin", 0.0), ("thick", 0.1)):
+        g = make_curve(ends, name="Guide_" + label)
+        g.data.bevel_depth = thick
+        pts = g.data.splines[0].bezier_points
+        obj = add_strand(g.name, mode='WIRE', steps=101)
+        st = obj.sts_bezier_draw
+        plain = coords(obj)
+        pts[1].radius = 3.0
+        g.data.update_tag()
+        upd()
+        w = [width(obj, i) for i in range(101)]
+        check(f"{label} guide: radius widens around that point only", abs(w[50] - 0.6) < 1e-3
+              and abs(w[0] - 0.2) < 1e-3 and abs(w[100] - 0.2) < 1e-3, f"{w[0]} {w[50]} {w[100]}")
+        check(f"{label} guide: spreads smoothly to both sides", all(b >= a - 1e-6 for a, b in zip(w[:50], w[1:51]))
+              and max(abs(w[i - 1] - 2 * w[i] + w[i + 1]) for i in range(1, 100)) < 0.003 and max(w) < 0.601)
+        check(f"{label} guide: line thickness untouched", all(
+            abs(p.radius - 1.0) < 1e-6 for p in obj.data.splines[0].bezier_points))
+        st.guide_thickness, st.guide_spread = True, False
+        r = [p.radius for p in obj.data.splines[0].bezier_points]
+        check(f"{label} guide: thickness only", abs(r[50] - 3.0) < 1e-3 and abs(r[0] - 1.0) < 1e-3
+              and abs(width(obj, 50) - 0.2) < 1e-3, f"{r[50]}")
+        st.guide_thickness = False
+        check(f"{label} guide: thickness off again", all(
+            abs(p.radius - 1.0) < 1e-6 for p in obj.data.splines[0].bezier_points)
+            and max((a - b).length for a, b in zip(coords(obj), plain)) < 1e-4)
+
+    for p in pts:
+        p.radius = 1.0
+    pts[2].tilt = math.pi / 2
+    g.data.update_tag()
+    upd()
+    now = coords(obj)
+    turn = [a.xy.angle_signed(b.xy) for a, b in zip(plain, now)]
+    check("tilt twists towards the tilted end", abs(turn[0]) < 1e-3
+          and abs(abs(turn[100]) - math.pi / 2) < 1e-3 and 0.1 < abs(turn[75]) < 1.5, str(turn[::25]))
+    # Same direction as Blender's own tilt: compare with a ribbon along the same line.
+    rib = make_curve(ends, name="Ribbon")
+    rib.data.extrude = 0.5
+    upd()
+
+    def edge():
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = rib.evaluated_get(dg).to_mesh()
+        top = max(v.co.z for v in me.vertices)
+        return next(v.co.xy.copy() for v in me.vertices if v.co.z > top - 1e-4)
+    e0 = edge()
+    rib.data.splines[0].bezier_points[2].tilt = 0.5
+    rib.data.update_tag()
+    upd()
+    check("tilt turns the same way as in Blender", e0.angle_signed(edge()) * turn[100] > 0)
+    st.guide_twist = False
+    check("twist off", max((a - b).length for a, b in zip(coords(obj), plain)) < 1e-4)
+
+    # Every kind, a closed guide, NURBS and poly guides
+    ring = make_curve([(3, 0, 0), (0, 3, 0), (-3, 0, 0), (0, -3, 0)], name="Ring", cyclic=True)
+    for i, p in enumerate(ring.data.splines[0].bezier_points):
+        p.radius, p.tilt = 1.0 + i, 0.4 * i
+    upd()
+    for op, kw in (("sts_knit_add", {"rows": 40}), ("sts_spiral_add", {"radius_start": 0.3, "radius_end": 0.3}),
+                   ("sts_strand_add", {"mode": 'WOVEN', "strands": 6, "radius": 0.2})):
+        getattr(bpy.ops.curve, op)(guide_name="Ring", guide_thickness=True, **kw)
+        cs = coords(bpy.context.object)
+        rs = [p.radius for p in bpy.context.object.data.splines[0].bezier_points]
+        big = max((a - b).length for a, b in zip(cs, cs[1:]))
+        check(f"{op} on a closed guide: no jump at the seam", (cs[0] - cs[-1]).length < big * 1.1
+              and abs(rs[0] - rs[-1]) < 0.3 and max(rs) > 3.9, f"{(cs[0] - cs[-1]).length} {big} {rs[0]} {rs[-1]}")
+    for kind in ('NURBS', 'POLY'):
+        d = bpy.data.curves.new(kind, 'CURVE')
+        d.dimensions = '3D'
+        sp = d.splines.new(kind)
+        sp.points.add(4)
+        for i, p in enumerate(sp.points):
+            p.co, p.radius = (i, 0, 0, 1), 1.0 + i
+        if kind == 'NURBS':
+            sp.use_endpoint_u = True
+        o = bpy.data.objects.new(kind, d)
+        bpy.context.collection.objects.link(o)
+        upd()
+        r = gd.center_lines(o, bpy.context.evaluated_depsgraph_get())[0].radii
+        check(f"{kind} guide: radius read", abs(r[0] - 1) < 1e-3 and abs(r[-1] - 5) < 1e-3
+              and all(b >= a for a, b in zip(r, r[1:])), str(r[:3]))
+
+
+def test_old_files_ignore_guide_radius():
+    """Curves made before 2.5.7 must keep their shape on a guide with varying radius."""
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(os.path.dirname(__file__), "data",
+                                                   "strand_before_merge.blend"))
+    obj, g = bpy.data.objects["BraidGuided"], bpy.data.objects["Guide"]
+    saved = coords(obj)
+    for p in g.data.splines[0].bezier_points:
+        p.radius, p.tilt = 2.0, 1.0
+    g.data.update_tag()
+    upd()
+    check("old file: guide radius and tilt stay unused", max(
+        (a - b).length for a, b in zip(saved, coords(obj))) < 1e-3
+        and not obj.sts_bezier_draw.guide_spread)
+    bpy.ops.curve.sts_strand_add(guide_name="Guide")
+    check("new curve in an old file uses them", bpy.context.object.sts_bezier_draw.guide_spread)
+
+
 def test_old_braid_becomes_wire():
     """A file from before "Braid" was merged into Twisted Wire keeps its shapes."""
     bpy.ops.wm.open_mainfile(filepath=os.path.join(os.path.dirname(__file__), "data",
@@ -538,7 +644,7 @@ def sampled(obj, per=8):
     for s in obj.data.splines:
         s.resolution_u = per
     lines = gd.center_lines(obj, bpy.context.evaluated_depsgraph_get())
-    return [pts for pts, _closed in lines]
+    return [ln.points for ln in lines]
 
 
 def test_flat_braid_and_woven_tube():
@@ -672,6 +778,8 @@ run([
     test_strand_follows_guide,
     test_strand_parameters_later,
     test_strand_animated_guide_and_reload,
+    test_guide_radius_and_tilt,
+    test_old_files_ignore_guide_radius,
     test_old_braid_becomes_wire,
     test_render_with_hidden_guide,
     test_big_curves_are_fast,

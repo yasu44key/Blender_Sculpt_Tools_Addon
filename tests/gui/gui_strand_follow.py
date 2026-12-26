@@ -24,10 +24,10 @@ def war():
     return win, area, next(r for r in area.regions if r.type == 'WINDOW')
 
 
-def ev(t, v, dx=0, ctrl=False, shift=False):
+def ev(t, v, dx=0, ctrl=False, shift=False, alt=False):
     win, _a, r = war()
     win.event_simulate(type=t, value=v, x=r.x + r.width // 3 + dx, y=r.y + r.height // 2,
-                       ctrl=ctrl, shift=shift)
+                       ctrl=ctrl, shift=shift, alt=alt)
 
 
 def key(k, **mods):
@@ -133,8 +133,71 @@ def s_edit_after_undo():
           f"{guide_x()} {state['x1']} {gap()}")
 
 
+def widths():
+    """Distance of each strand point from the guide's nearest sample."""
+    g, s = bpy.data.objects["Guide"], bpy.data.objects["Strand"]
+    ev_g = g.data.splines[0].bezier_points
+    pts = [p.co for p in s.data.splines[0].bezier_points]
+    ends = [g.matrix_world @ p.co for p in ev_g]
+    return [min((c - e).length for c in pts) for e in ends]
+
+
+def s_radius():
+    g = bpy.data.objects["Guide"]
+    for i, p in enumerate(g.data.splines[0].bezier_points):
+        p.select_control_point = p.select_left_handle = p.select_right_handle = i == 1
+    ts = bpy.context.scene.tool_settings
+    ts.use_proportional_edit = True
+    ts.proportional_size = 8.0
+    state["w0"] = widths()
+    ev('MOUSEMOVE', 'NOTHING', dx=60)
+    ev('S', 'PRESS', dx=60, alt=True)
+    ev('S', 'RELEASE', dx=60, alt=True)
+
+
+def typed(text):
+    win, _a, r = war()
+    for ch, name in zip(text, [{'2': 'TWO', '9': 'NINE', '0': 'ZERO'}[c] for c in text]):
+        for value in ('PRESS', 'RELEASE'):
+            kw = {"unicode": ch} if value == 'PRESS' else {}
+            win.event_simulate(type=name, value=value, x=r.x + r.width // 3, y=r.y + r.height // 2, **kw)
+
+
+def s_radius_type():
+    typed("2")
+
+
+def s_radius_check():
+    r = [p.radius for p in bpy.data.objects["Guide"].data.splines[0].bezier_points]
+    w = widths()
+    check("Alt+S 2 doubles the radius of the selected guide point", abs(r[1] - 2.0) < 1e-3, str(r))
+    check("proportional editing gives the other points a part of it",
+          all(1.05 < x < 1.95 for x in (r[0], r[2])), str(r))
+    check("the strand widens before the operation is confirmed", w[1] > state["w0"][1] * 1.7,
+          f"{state['w0']} {w}")
+    key('RET')
+
+
+def s_twist():
+    state["p0"] = [p.co.copy() for p in bpy.data.objects["Strand"].data.splines[0].bezier_points]
+    key('T', ctrl=True)
+
+
+def s_twist_type():
+    typed("90")
+
+
+def s_twist_check():
+    t = [p.tilt for p in bpy.data.objects["Guide"].data.splines[0].bezier_points]
+    now = [p.co for p in bpy.data.objects["Strand"].data.splines[0].bezier_points]
+    check("Ctrl+T 90 tilts the guide point", abs(abs(t[1]) - 1.5708) < 1e-3, str(t))
+    check("the strand twists with it", max((a - b).length for a, b in zip(state["p0"], now)) > 0.1)
+    key('RET')
+
+
 steps = [s_setup, s_grab, s_drag, s_during, s_undo, s_after_undo, s_after_redo,
-         s_edit_grab, s_edit_during, s_edit_undo, s_edit_after_undo]
+         s_edit_grab, s_edit_during, s_edit_undo, s_edit_after_undo,
+         s_radius, s_radius_type, s_radius_check, s_twist, s_twist_type, s_twist_check]
 
 
 def tick():

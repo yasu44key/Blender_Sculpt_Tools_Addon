@@ -9,7 +9,7 @@
 
 ## インストール
 
-1. [Releases](https://github.com/yasu44key/Blender_Sculpt_Tools_Addon/releases) から `Sculpt_Tools_Suite_2.5.6.zip` をダウンロード
+1. [Releases](https://github.com/yasu44key/Blender_Sculpt_Tools_Addon/releases) から `Sculpt_Tools_Suite_2.5.7.zip` をダウンロード
    （「Code > Download ZIP」はソース一式なのでそのままは入らない。自分で作るなら `blender --command extension build`）
 2. Blender の 編集 > プリファレンス > アドオン > 右上の ▼ > 「ディスクからインストール」で zip を選ぶ
 3. 「Sculpt Tools Suite」を展開し、使うモジュールにチェック
@@ -66,6 +66,12 @@ YouTube チャンネル [@Hybridmodeling](https://www.youtube.com/@Hybridmodelin
 2. 作成直後の F9、または作成したカーブを選ぶと出る「形状の設定」で、ガイドカーブを指定します。本数や半径もここでいつでも変えられます。
 3. ガイドを動かしたり、編集モードで点を編集したりすると、その場で追従します。
 4. 点を手で編集したいときは、先に「追従をやめて編集可能にする」を押します。押さずに編集した内容は、次の更新で上書きされます。
+
+ガイドの点ごとの値でも、形を変えられます（ガイドの編集モードで操作）。
+
+- **半径（Alt+S）** — 「ガイドからの距離」がオンなら編み目の広がり、「線の太さ」がオンなら線の太さが変わります。
+- **傾き（Ctrl+T）** — 「ねじれ」がオンなら編み目全体がねじれます。
+- 点と点の間はなめらかにつながります。Oキーのプロポーショナル編集で、周りの点にも効果を広げられます。
 
 ストランドカーブのモードは、より線・三つ編み／平編み（3本で三つ編み）・ダイヤ編み（交点で溶け合う）・筒編み（交点ごとに上下をくぐる）の4種類です。
 

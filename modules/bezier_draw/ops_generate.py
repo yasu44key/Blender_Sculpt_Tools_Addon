@@ -106,7 +106,7 @@ class _Guided(_Generator):
             guide = None
 
         data = self.new_curve(self.object_name)
-        strand.write(data, strand.KINDS[self.kind].build(self, lines))
+        strand.write(data, strand.KINDS[self.kind].build(self, lines), self.guide_thickness)
         # A guided curve is built in world space.
         obj = cu.link_new_object(context, self.object_name, data,
                                  location=(0.0, 0.0, 0.0) if guide else None)

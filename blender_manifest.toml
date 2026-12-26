@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sculpt_tools_suite"
-version = "2.5.6"
+version = "2.5.7"
 name = "Sculpt Tools Suite"
 tagline = "Sculpt and modeling tools, enable only the modules you need"
 maintainer = "Yoshiki Yasunaga & Claude Code"
@@ -21,5 +21,8 @@ paths_exclude_pattern = [
   "/.git/",
   "/tests/",
   "/docs/",
+  "/dev/",
+  "/CLAUDE.md",
+  "/AGENTS.md",
   "*.zip",
 ]
