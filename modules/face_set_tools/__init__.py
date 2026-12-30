@@ -6,11 +6,11 @@ Replaces: CFS2.py, FaceToMaskTest43.py, FaceSetDeformer_fixed.py
 
 import bpy
 
-from . import ops, panels, picking
+from . import ops, panels, picking, polygon_ops
 
 META = {
     "label": "Face Set Tools",
-    "description": "Mask, smooth or flatten face sets, with clean edges between them",
+    "description": "Mask, smooth or flatten face sets, or turn them into light polygons",
     "tabs": ("Sculpt",),
 }
 
@@ -55,9 +55,22 @@ JA = {
     "Does not work on a mesh with shape keys": "シェイプキーのあるメッシュには使えません",
     "Apply the Multiresolution modifier first": "先にマルチレゾモディファイアーを適用してください",
     "Turn off Dyntopo first": "先に Dyntopo をオフにしてください",
+    "Face Sets to Polygons": "面セットをポリゴンに",
+    "Finish Polygons": "ポリゴン化を終了",
+    "Quad Divisions": "分割数",
+    "Ctrl+wheel: divisions": "Ctrl+ホイール: 分割数",
+    "Join Distance": "つなぐ距離",
+    "Polygons: %d": "ポリゴン: %d",
+    "Click face sets to make polygons, again to take them away": "面セットを順にクリック（もう一度で取り消し）",
+    "Ctrl+Z: take back the last click": "Ctrl+Z: 直前のクリックを戻す",
+    "Enter / Esc / right-click: finish": "Enter・Esc・右クリック: 終了",
+    "A closed or empty area cannot be turned into polygons": "縁のない塗り（全体を1色など）はポリゴンにできません",
+    "A ring-shaped area cannot be one patch: split it into two or more face sets": "輪の形の塗りは1枚にできません。2つ以上の面セットに塗り分けてください",
+    "The quads are larger than the painted area: use more divisions": "塗った範囲より四角形が大きすぎます。分割数を増やしてください",
+    "Too many quads: use fewer divisions": "四角形が多すぎます。分割数を減らしてください",
 }
 
-classes = ops.classes + panels.classes
+classes = ops.classes + polygon_ops.classes + panels.classes
 
 
 def register():
@@ -68,6 +81,7 @@ def register():
 
 def unregister():
     picking.stop()
+    polygon_ops.hide()
     del bpy.types.Scene.sts_face_set_tools
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

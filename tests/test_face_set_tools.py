@@ -58,9 +58,9 @@ def test_registered():
     check("panel in the Sculpt tab", p is not None and p.bl_category == submodule("core.tabs").SCULPT)
     pkg = package() + ".modules.face_set_tools"
     ops = [c.bl_idname for c in bpy.types.Operator.__subclasses__() if c.__module__.startswith(pkg)]
-    check("operators: clear + hard edge + pick + to mask + smooth (the old deformer = built-in Mesh Filter)",
+    check("operators: clear + hard edge + pick + polygons + to mask + smooth (the old deformer = built-in Mesh Filter)",
           sorted(ops) == ["sculpt.sts_face_set_clear", "sculpt.sts_face_set_hard_edge", "sculpt.sts_face_set_pick",
-                          "sculpt.sts_face_set_smooth", "sculpt.sts_face_set_to_mask"], str(ops))
+                          "sculpt.sts_face_set_polygons", "sculpt.sts_face_set_smooth", "sculpt.sts_face_set_to_mask"], str(ops))
     s = getattr(bpy.context.scene, "sts_face_set_tools", None)
     check("settings on Scene.sts_face_set_tools", s is not None)
     if s is not None:

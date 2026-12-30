@@ -14,7 +14,7 @@ import bpy
 from bpy.app.translations import pgettext_iface as iface
 
 from ...core import view3d
-from . import hard_edge, logic, picking
+from . import hard_edge, logic, picking, polygon_ops
 
 MODE_ITEMS = (
     ('REPLACE', "Replace", "Mask the face set, clear the rest"),
@@ -39,6 +39,11 @@ class FaceSetToolsSettings(bpy.types.PropertyGroup):
     invert: bpy.props.BoolProperty(
         name="Invert", default=False,
         description="Mask everything except the face set",
+    )
+    divisions: bpy.props.IntProperty(
+        name="Quad Divisions", default=6, min=1, max=100, soft_max=30, update=polygon_ops.set_divisions,
+        description="Face Sets to Polygons: quads across the first area. All areas get quads of that size, "
+                    "so longer sides get more. Can be changed while clicking",
     )
 
 

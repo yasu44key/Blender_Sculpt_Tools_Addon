@@ -4,7 +4,7 @@ import bpy
 from bpy.app.translations import pgettext_iface as iface
 
 from ...core import tabs
-from . import picking
+from . import picking, polygon_ops
 
 
 class VIEW3D_PT_sts_face_set_tools(bpy.types.Panel):
@@ -57,6 +57,14 @@ class VIEW3D_PT_sts_face_set_tools(bpy.types.Panel):
         row.scale_y = 1.3
         for style, text in (('SHARP', "Sharp Edge"), ('CHAMFER', "Flat Bevel"), ('ROUND', "Round Bevel")):
             row.operator("sculpt.sts_face_set_hard_edge", text=text).style = style
+
+        on = polygon_ops.active()
+        col = layout.column(align=True)
+        row = col.row(align=True)
+        row.scale_y = 1.3
+        row.operator("sculpt.sts_face_set_polygons", icon='MESH_GRID', depress=on,
+                     text="Finish Polygons" if on else "Face Sets to Polygons")
+        col.prop(s, "divisions")
 
         col = layout.column(align=True)
         col.operator("sculpt.face_sets_create", text="Face Set from Mask").mode = 'MASKED'
